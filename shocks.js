@@ -15,7 +15,7 @@ function cleanEvent(raw={}){
     amount:num('amount',10000,0,1e10),percent:num('percent',type==='freeze'?100:30,0,100),
     relative:raw.relative===true,repeat:raw.repeat===true,interest:num('interest',5,0,100),
     n:num('n',rate?(type==='bear'?-20:type==='recover'?12:2):-30,rate?-99:-100,100),
-    s:num('s',rate?(type==='bear'?-15:type==='recover'?10:3):-20,rate?-99:-100,100),
+    s:type==='fx'?num('n',-30,-100,100):num('s',rate?(type==='bear'?-15:type==='recover'?10:3):-20,rate?-99:-100,100),
     policy:['pause','extra'].includes(raw.policy)?raw.policy:'normal',
     threshold:num('threshold',15,0,100),extra:num('extra',1000,0,1e9)}
 }
@@ -26,13 +26,25 @@ function scheduleEvents(p){
   }).filter(e=>e.begin>=0&&e.begin<(p.end-p.age)*12)
 }
 // Exogenous market factors. A historical adapter may replace the two monthly gross factors.
-function marketFactors(p,events,m,history,observed){
+function marketFactors(p,events,m,history,observed,historicalFX){
   let rates=[p.ndx,p.sp],multipliers=[1,1],pause=false
+  let fxShock,marketSkipped=false,fxSkipped=false
   for(const e of events){
     if(e.kind!==1)continue
     if(e.policy==='pause')pause=true
+    // Orders may change during observed months, but the price path is authoritative.
+    if(e.type==='fx'){
+      if(e.begin===m){
+        if(historicalFX!=null)fxSkipped=true
+        else fxShock=1+e.n/100
+      }
+      continue
+    }
+    if(observed){
+      if(e.type!=='crash'||e.begin===m)marketSkipped=true
+      continue
+    }
     if(['bear','flat','lower','recover'].includes(e.type)){
-      observed=null
       rates=e.type==='flat'?[0,0]:[e.n,e.s]
     }else if(e.begin===m){
       multipliers[0]*=1+e.n/100
@@ -40,6 +52,6 @@ function marketFactors(p,events,m,history,observed){
     }
   }
   const gross=observed??(history?history(m,rates):rates.map(x=>(1+x/100)**(1/12)))
-  return {pause,factors:gross.map((x,i)=>x*multipliers[i])}
+  return {pause,fxShock,marketSkipped,fxSkipped,factors:gross.map((x,i)=>x*multipliers[i])}
 }
 if(typeof module!=='undefined')module.exports={scheduleEvents,marketFactors,cleanEvent,types}

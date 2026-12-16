@@ -10,8 +10,9 @@ function riskReport(run,base){
   const cards=[['正常路径',money(base.last.total)],['冲击路径',money(r.total)],['期末净差额',signed(r.total-base.last.total)],['购买力差额',signed(r.real-base.last.real)],
     ['累计受限',money(q.blocked)],['解除后补投',money(q.redeployed)],['市场最大回撤',fmt(q.marketDD*100,2)+'%'],['现金首次耗尽',date],
     ['政策强售',money(q.forced)],['支出赎回',money(q.liquidated)],['最大资金缺口',money(q.shortfall)],['期末债务',money(r.debt)]]
-  return '<div class="riskNumbers">'+cards.map(([l,v])=>'<div>'+l+'<b>'+v+'</b></div>').join('')+'</div>'+
-  '<p>初始现金为零时，耗尽时间记为起始年龄。最大回撤按定投权重构建的买入持有指数计算，剔除出入金和费用。纳指 '+fmt(q.dd[0]*100,2)+'%，标普 '+fmt(q.dd[1]*100,2)+'%。</p>'+
+  const skipped=(q.marketSkipped||q.fxSkipped)?'<p class="warn">已采用历史数据，跳过同轨道的价格冲击（市场 '+q.marketSkipped+' 个月，汇率 '+q.fxSkipped+' 个月）。定投策略仍生效。</p>':''
+  return skipped+'<div class="riskNumbers">'+cards.map(([l,v])=>'<div>'+l+'<b>'+v+'</b></div>').join('')+'</div>'+
+  '<p>初始现金为零时，耗尽时间记为起始年龄。人民币计价的最大回撤按定投权重构建的买入持有指数计算，剔除出入金和费用。纳指 '+fmt(q.dd[0]*100,2)+'%，标普 '+fmt(q.dd[1]*100,2)+'%。</p>'+
   '<p>累计加仓 '+money(q.extra)+' · 累计利息 '+money(q.interest)+' · 冻结导致未执行的强售 '+money(q.unfilled)+'</p>'
 }
 function overlayRows(run,base){
@@ -40,7 +41,7 @@ function riskPage(){
     '<article><div class="row"><h2>人生冲击时间轴</h2><span>'+state.age+'–'+state.end+' 岁</span></div><div id="eventList"></div></article></div>'+
     '<div><article><div class="row"><h2>路径对比</h2><b id="riskDelta"></b></div><div id="contrast"></div><div id="riskStats"></div></article>'+
     '<article><h2>各类冲击的期末影响</h2><div id="impact"></div><p>以全部启用的结果减去单独关闭该类后的结果。事件会相互影响，三项差额不能直接相加。</p>'+
-    '<details><summary>计算顺序与口径</summary><p>事件从指定整岁首月生效，目标年龄月初截止。先检查初始买入额度，再按月计算收入、市场与费用、冻结和强售、生活收支和偿债、缺口赎回，最后定投、补投和加仓。期末净资产扣除债务，负现金表示无息缺口。</p><p>同渠道取最严限额及最大冻结、强售比例，冻结优先。年度额度从事件开始每 12 个月重置。未投入现金可用于生活，补投仅在该渠道所有买入限制结束后进行。</p><p>一次涨跌按乘法叠加。重叠年化情景以最后添加的为准。暂停优先于加仓，多条加仓取最高金额。停止冲击后按主页收益率从当时净值继续，不补回历史损失。</p></details></article>'+
+    '<details><summary>计算顺序与口径</summary><p>事件从指定整岁首月生效，目标年龄月初截止。先检查初始买入额度，再按月计算收入、市场与费用、冻结和强售、生活收支和偿债、缺口赎回，最后定投、补投和加仓。期末净资产扣除债务，负现金表示无息缺口。</p><p>同渠道取最严限额及最大冻结、强售比例，冻结优先。年度额度从事件开始每 12 个月重置。未投入现金可用于生活，补投仅在该渠道所有买入限制结束后进行。</p><p>历史市场和汇率分别优先，重叠月份不再叠加同轨道价格冲击。无历史数据时，回撤按乘法计入，汇率冲击替换当月默认汇率变化。重叠年化设置或同月汇率冲击以最后添加的为准。暂停优先于加仓，多条加仓取最高金额。停止冲击后按主页收益率从当时净值继续，不补回历史损失。</p></details></article>'+
     '<article><h2>历史研究</h2>'+categories.map((label,i)=>evidence(label+'案例与来源',riskKinds[i]+' · 待收集历史事件、影响范围与持续时间。')).join('')+'</article></div></div>'
   const events=state.events.map((e,i)=>({e,i})).sort((a,b)=>a.e.age-b.e.age)
   $('eventList').innerHTML=events.map(({e,i})=>{
@@ -77,10 +78,11 @@ function editEvent(index,kind){
       hint='按渠道合计限额。冻结不停止计价，强售所得进入现金。'
     }else if(kind===1){
       const once=['crash','fx'].includes(t)
-      if(t!=='flat')for(const k of ['n','s'])html+=num((k==='n'?'纳指':'标普')+(once?'一次变动（%）':'期间年化（%）'),k,once?-100:-99,t==='crash'?0:100)
+      if(t==='fx')html+=num('美元兑人民币首月变化（%）','n',-100,100)
+      else if(t!=='flat')for(const k of ['n','s'])html+=num((k==='n'?'纳指':'标普')+(once?'一次变动（%）':'期间年化（%）'),k,once?-100:-99,t==='crash'?0:100)
       html+=choice('期间定投策略','policy',{normal:'正常定投',pause:'暂停新增买入',extra:'达到回撤时加仓'})
       if(e.policy==='extra')html+=num('回撤阈值（%）','threshold',0,100)+num('每月最多加仓（元）','extra',0,1e9)
-      hint=(once?'首月一次变动，负值表示下跌，与当月收益相乘。持续时间控制策略。':'期间覆盖原年化收益率。')+'到期恢复主页增速，净值不重置。可另加「市场恢复」设置反弹速度。'
+      hint=t==='fx'?'同一美元汇率用于两个指数。历史汇率优先，否则替换当月默认变化。持续时间控制策略。': '历史市场月份只执行定投策略。'+(once?'首月一次变动，负值表示下跌，与当月收益相乘。持续时间控制策略。':'期间覆盖原年化收益率。')+'到期恢复主页增速，净值不重置。可另加「市场恢复」设置反弹速度。'
     }else{
       if(!['job','cut','stall'].includes(t))html+=box(t==='loan'?'每月新增债务':'每月重复','repeat')
       if(!['job','stall'].includes(t)){

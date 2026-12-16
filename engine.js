@@ -11,7 +11,7 @@ function simulate(p,history){
   const fxDefault=monthly(p.fx||0)
   let deflator=1
   const months=(p.end-p.age)*12,rows=[],hits=[null,null,null]
-  const stats={blocked:0,redeployed:0,forced:0,liquidated:0,unfilled:0,extra:0,interest:0,shortfall:0,empty:null,dd:[0,0],marketDD:0}
+  const stats={marketSkipped:0,fxSkipped:0,blocked:0,redeployed:0,forced:0,liquidated:0,unfilled:0,extra:0,interest:0,shortfall:0,empty:null,dd:[0,0],marketDD:0}
   const split=events.some(e=>e.kind===0)
   const share=split?(p.overseas??50)/100:1
   const pockets=[0,1].map(()=>({values:[0,0],pending:[0,0]}))
@@ -111,18 +111,21 @@ function simulate(p,history){
       }else expense+=cost
     }
     const surplus=income-expense
-    const row={age,total,real:total/prices,paid:sum(paid),profit:sum(profit),salary:income,
+    const row={age,prices,total,real:total/prices,paid:sum(paid),profit:sum(profit),salary:income,
       actual:income/prices,expense,cash,fund,drawn:sum(drawn),ndxValue:nv,spValue:sv,
       paidN:paid[0],paidS:paid[1],profitN:profit[0],profitS:profit[1],drawnN:drawn[0],drawnS:drawn[1],ratio,debt}
     if(m%12===0)rows.push(row)
     if(m===months){
       row.buy=Math.max(0,surplus+Math.min(cash,0)-debt)*ratio/100
+      row.fromSalary=row.buy
       row.buyN=row.buy*p.flowMix/100;row.buyS=row.buy-row.buyN
       break
     }
     deflator*=tracks.cpi[m]??inflation
-    const conversion=tracks.fx[m]??fxDefault
-    const {factors,pause}=shockModel.marketFactors(p,active,m,history,tracks.market[m])
+    const {factors,pause,fxShock,marketSkipped,fxSkipped}=shockModel.marketFactors(p,active,m,history,tracks.market[m],tracks.fx[m])
+    if(marketSkipped)stats.marketSkipped++
+    if(fxSkipped)stats.fxSkipped++
+    const conversion=tracks.fx[m]??fxShock??fxDefault
     factors[0]*=conversion
     factors[1]*=conversion
     for(let i=0;i<2;i++){
@@ -175,7 +178,7 @@ function simulate(p,history){
     if(cash<-.005)gap=true
     stats.shortfall=Math.max(stats.shortfall,-cash)
     trimPending()
-    const planned=pause?0:Math.max(0,budget-repaid)*ratio/100
+    const planned=pause||age<p.start?0:Math.max(0,budget-repaid)*ratio/100
     const regular=buy(Math.min(planned,Math.max(0,cash)),p.flowMix)
     const retry=p.reinvest&&!pause?buy(0,0,true):[0,0]
     let extra=0
@@ -185,13 +188,14 @@ function simulate(p,history){
     const free=Math.max(0,cash-sum(pockets[0].pending)-sum(pockets[1].pending))
     const added=buy(Math.min(extra,free),p.flowMix)
     stats.extra+=sum(added)
+    row.fromSalary=sum(regular)
     row.buyN=regular[0]+retry[0]+added[0]
     row.buyS=regular[1]+retry[1]+added[1]
     row.buy=row.buyN+row.buyS
     if(cash<.005&&stats.empty===null)stats.empty=p.age*12+m+1
     if(history?.audit){
       const net=cash+sum(sums())-loans.reduce((v,l)=>v+l.balance,0)
-      history.audit({m,net,expected:total+surplus-newDebt-interest+sum(profit)-row.profit,cash})
+      history.audit({m,income,expense,fromSalary:row.fromSalary,net,expected:total+surplus-newDebt-interest+sum(profit)-row.profit,cash})
     }
   }
   return {rows,hits,gap,last:rows.at(-1),stats}

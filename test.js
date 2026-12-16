@@ -1,6 +1,6 @@
 const sim=require('./engine'),demo=require('./config'),assert=require('node:assert/strict')
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,a+' != '+b)
-const base={...demo,end:23,fee:0,ndx:10,sp:10,cpi:0,save:100}
+const base={...demo,age:22,start:22,end:23,fee:0,ndx:10,sp:10,cpi:0,save:100}
 const last=p=>sim({...base,...p}).last
 const i=1.1**(1/12)-1
 near(last({}).total,55000+5500*.1/i)
@@ -47,7 +47,7 @@ for(const row of sim({...demo,start:24,flowMix:10,seedMix:70}).rows){
   near(row.spValue,row.paidS+row.profitS-row.drawnS)
 }
 
-const flat={...demo,age:22,end:23,seed:10000,initial:100,salary:0,cost:0,
+const flat={...demo,age:22,start:22,end:23,seed:10000,initial:100,salary:0,cost:0,
   raise:0,cpi:0,ndx:0,sp:0,fee:0,save:100,seedMix:60,flowMix:50,overseas:100}
 const event=(type,props={})=>({type,age:22,months:12,channel:2,enabled:true,...props})
 function check(changes,...events){
@@ -62,7 +62,7 @@ function check(changes,...events){
   return r
 }
 assert.deepEqual(sim({...demo,events:[event('job',{enabled:false})]}),sim(demo))
-near(sim(demo).last.total,20014884.795190156)
+assert.deepEqual([demo.age,demo.start,demo.ndx,demo.sp],[20,25,14.5,10.5])
 const capped=check({salary:1000,end:24},event('annual',{amount:12000,permanent:true}))
 near(capped.last.fund,24000)
 near(capped.last.cash,10000)
@@ -118,7 +118,7 @@ console.log('Stress cases and monthly conservation passed')
 const timeline=require('./timeline')
 const clip=(track,year,age,len=180)=>({track,src:year*12,at:age*12,len})
 const block=clip('market',2000,25)
-const path={...demo,age:22,end:60,seed:100000,fee:0,salary:0,cost:0,initial:100,seedMix:60,ndx:9,sp:6,cpi:2}
+const path={...demo,age:22,start:22,end:60,seed:100000,fee:0,salary:0,cost:0,initial:100,seedMix:60,ndx:9,sp:6,cpi:2}
 const flatPath=sim(path)
 assert.deepEqual(sim({...path,clips:[]}),flatPath)
 const withBlock=sim({...path,clips:[block]})
@@ -178,3 +178,69 @@ for(const [key,source] of Object.entries(timeline.data)){
   }
 }
 console.log('Timeline mapping, fees, currency, real value and monthly cash flows passed')
+// Isolate units and timing from spending decisions.
+const firstFive=sim({...demo,cost:0,end:25})
+near(firstFive.last.ndxValue,30000*(1.145*.998)**5)
+near(firstFive.last.spValue,20000*(1.105*.998)**5)
+near(firstFive.last.paid,50000)
+near(firstFive.last.salary,10000)
+near(firstFive.last.real,firstFive.last.total/1.02**5)
+near(firstFive.last.actual,10000/1.02**5)
+const noCosts=sim({...demo,age:20,start:25,end:26,cost:0,fee:0,save:0})
+near(noCosts.last.cash,120000)
+near(noCosts.last.salary,10300)
+near(noCosts.last.total,30000*1.145**6+20000*1.105**6+120000)
+const direct=sim({...demo,start:20,age:25,end:26,cost:0,save:0})
+near(direct.rows[0].salary,10000*1.03**5*1.10)
+const book=[]
+const observe=(_m,rates)=>rates.map(x=>(1+x/100)**(1/12))
+observe.audit=entry=>{near(entry.net,entry.expected);book.push(entry)}
+const standard=sim(demo,observe)
+assert.equal(book.length,420)
+assert(book.slice(0,60).every(m=>m.income===0&&m.fromSalary===0))
+assert.equal(book[60].income,10000)
+near(book[72].income,10300)
+near(standard.rows[5].total,-230335.3750268251)
+near(standard.rows[5].expense,4500*1.02**5)
+const firstBuy=book.find(m=>m.fromSalary>0)
+console.log('First salary investment, month offset',firstBuy.m,'amount',firstBuy.fromSalary)
+assert.equal(firstBuy.m,103)
+near(firstBuy.fromSalary,1293.902192958226)
+near(standard.last.total,22413338.68998051)
+near(standard.last.real,11207288.252564544)
+for(const r of standard.rows){
+  near(r.real,r.total/r.prices)
+  near(r.actual,r.salary/r.prices)
+  near(r.prices,1.02**(r.age-20))
+  near(r.total,r.cash+r.paid+r.profit-r.drawn-r.debt)
+}
+const reference={...demo,link:false,living:1}
+const uninflated=sim({...reference,cpi:0})
+for(const r of sim({...reference,cpi:7}).rows){
+  const ref=uninflated.rows[r.age-reference.age]
+  near(r.total,ref.total)
+  near(r.salary,ref.salary)
+  near(r.expense,ref.expense)
+  near(r.real,ref.total/1.07**(r.age-reference.age))
+}
+const stressYear={...flat,fee:1,fx:5,ndx:12,sp:8,cpi:3}
+near(sim(stressYear).last.total,(6000*1.12+4000*1.08)*1.05*.99)
+const observedYear={...stressYear,clips:['market','fx','cpi'].map(k=>clip(k,2024,22,12))}
+const observedOnly=sim(observedYear)
+const simultaneous=sim({...observedYear,events:[crash,event('bear'),event('fx',{n:-50,s:-50})]})
+assert.deepEqual(simultaneous.rows,observedOnly.rows)
+assert.equal(simultaneous.stats.marketSkipped,12)
+assert.equal(simultaneous.stats.fxSkipped,1)
+const historicalGross=(k,i=0)=>1+timeline.series(clip(k,2024,22,12),i).total
+near(observedOnly.last.total,(6000*historicalGross('market')+4000*historicalGross('market',1))*historicalGross('fx')*.99)
+near(observedOnly.last.real,observedOnly.last.total/historicalGross('cpi'))
+near(sim({...observedYear,ndx:30,sp:-20,cpi:-5,fx:20}).last.real,observedOnly.last.real)
+near(sim({...observedYear,events:[event('job')],salary:10000}).last.total,observedOnly.last.total)
+const pauseRun=sim({...observedYear,salary:1000,events:[{...crash,policy:'pause'}]})
+near(pauseRun.last.fund,observedOnly.last.fund)
+near(pauseRun.last.cash,12000)
+near(sim({...flat,clips:[clip('market',2024,22,12)],events:[event('fx',{n:-10})]}).last.total,
+  (6000*historicalGross('market')+4000*historicalGross('market',1))*.9)
+near(sim({...flat,clips:[clip('fx',2024,22,12)],events:[crash]}).last.total,6000*historicalGross('fx'))
+near(sim({...flat,fx:12,events:[event('fx',{n:-10})]}).last.total,10000*.9*1.12**(11/12))
+console.log('Age, gross return, fee, deflator, cash flow and overlap checks passed')

@@ -1,5 +1,5 @@
 const splits={seedMix:'初始资金配置',flowMix:'后续定投配置'}
-const groups={growth:'工资增长系数',saving:'结余投资系数'}
+const groups={growth:'名义工资增长系数',saving:'结余投资系数'}
 const indices=['纳斯达克 100','标普 500']
 const evidence=(title,body)=>'<details class="evidence"><summary>'+title+'</summary><p>'+body+'</p>'+(['指数回报与回撤','通胀与实际购买力','定投与滚动收益'].includes(title)?'<a href="#research5">查看月度数据与来源 ↗</a>':'<p>待核验 · 数据来源、样本期、均值、中位数、分位数与极端情况尚未录入。</p>')+'</details>'
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
@@ -49,7 +49,7 @@ let viewAge
 function initStudy(){
   viewAge=clamp(Math.max(state.start,state.age),state.age,state.end)
   $('research').innerHTML='<div class="row toolbar"><a href="#">← 返回推演</a><em>演示假设</em></div>'+
-   '<article id="timeline"></article><article class="snapshot"><div class="row"><label>查看年龄　<select id="viewAge"></select></label><span>月初持仓 · 元</span></div><div id="balances"></div><p><b id="targetTotal"></b>　持仓不自动再平衡。</p></article>'+
+   '<article id="timeline"></article><article class="snapshot"><div class="row"><label>查看年龄　<select id="viewAge"></select></label><span>月初账户 · 人民币元</span></div><div id="balances"></div><p><b id="targetTotal"></b>　持仓不自动再平衡。</p></article>'+
    '<div class="studyGrid">'+Object.keys(splits).map(splitCard).join('')+Object.keys(groups).map(stageCard).join('')+'</div>'+
    '<article id="panel3">'+evidence('通胀与实际购买力','中国 CPI、生活成本与个人消费结构。')+evidence('其他参数与数据来源','投资费用、现金管理及统计口径。')+'</article>'
   $('viewAge').innerHTML=result.rows.map(r=>'<option value="'+r.age+'">'+r.age+' 岁</option>').join('')
@@ -65,7 +65,7 @@ function stageList(k){
     const key=k+i
     const field=(prop,label,type,min,max,step)=>'<input aria-label="'+groups[k]+(i+1)+label+'" data-group="'+k+'" data-index="'+i+'" data-prop="'+prop+'" type="'+type+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+s[prop]+'">'
     return '<div class="stage"><div class="row">'+field('from','开始年龄','number',14,100,1)+' 至 '+field('to','结束年龄','number',14,100,1)+' 岁<label>'+field('factor','系数','number',0,5,.01)+' 倍</label><button data-remove="'+k+'" data-index="'+i+'">移除</button></div>'+
-    field('factor','系数','range',0,5,.01)+'<div class="row"><span>实际比例</span><b id="'+key+'Rate"></b></div></div>'
+    field('factor','系数','range',0,5,.01)+'<div class="row"><span>当期比例</span><b id="'+key+'Rate"></b></div></div>'
   }).join('')||'<div class="empty">全年龄段 · 1 倍</div>'
   document.querySelector('[data-add="'+k+'"]').disabled=stages.reduce((a,s)=>a+s.to-s.from+1,0)>=87
 }
@@ -85,8 +85,8 @@ function paintStudy(skip){
   paintProjection(result)
   const r=result.rows[viewAge-state.age],first=result.rows[0]
   const yuan=x=>'¥'+fmt(x,2)
-  $('targetTotal').textContent=state.end+' 岁预计总资产 '+yuan(result.last.total)
-  $('balances').innerHTML=[['纳指 100',r.ndxValue],['标普 500',r.spValue],['现金净额',r.cash],['总资产',r.total]].map(([l,x])=>'<div>'+l+'<b>'+yuan(x)+'</b></div>').join('')
+  $('targetTotal').textContent=state.end+' 岁名义净资产 '+yuan(result.last.total)
+  $('balances').innerHTML=[['纳指 100',r.ndxValue],['标普 500',r.spValue],['现金净额',r.cash],['名义净资产',r.total]].map(([l,x])=>'<div>'+l+'<b>'+yuan(x)+'</b></div>').join('')
   $('seedMixNote').textContent='计划分配 · 初始资产 '+yuan(state.seed)+' · 实际现金 '+yuan(first.cash)
   $('flowMixNote').textContent=viewAge+' 岁当月 · 结余投资比例 '+pct(r.ratio)+'%'
   for(const k in splits){

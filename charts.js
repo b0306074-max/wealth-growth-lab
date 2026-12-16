@@ -1,5 +1,5 @@
 const colors=['#275fff','#08a990','#eea032']
-const formats=[0,1,2].map(d=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:d,minimumFractionDigits:d}))
+const formats=[0,1,2,3,4].map(d=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:d,minimumFractionDigits:d}))
 const fmt=(v,d=0)=>formats[d].format(v)
 const money=v=>Math.abs(v)>=1e8?fmt(v/1e8,2)+' 亿':Math.abs(v)>=1e4?fmt(v/1e4,2)+' 万':fmt(v)+' 元'
 function chart(node,data,lines,large=false){

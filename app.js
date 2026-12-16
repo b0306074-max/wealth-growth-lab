@@ -2,7 +2,10 @@ const $=id=>document.getElementById(id)
 let state=normalize(), plans=[], result, limit=101
 const draftKey='projection-draft-v2'
 try{
-  state=normalize(JSON.parse(localStorage.getItem(draftKey)||'{}'))
+  const draft=JSON.parse(localStorage.getItem(draftKey)||'{}')
+  // Upgrade only an unchanged legacy draft. Never rewrite user plans.
+  const unchanged=Object.keys(demo).every(k=>JSON.stringify(draft[k])===JSON.stringify(({age:22,start:22,ndx:9,sp:7})[k]??demo[k]))
+  state=normalize(unchanged?{}:draft)
   plans=JSON.parse(localStorage.getItem('wealth-v1')||'[]').map(o=>({name:o.name,p:normalize(o.p)}))
 }catch{}
 let saveTimer
@@ -14,12 +17,12 @@ function saveDraft(){
 window.addEventListener('pagehide',saveDraft)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDraft()})
 document.addEventListener('change',e=>{if(e.target.tagName==='INPUT')saveDraft()})
-const columns={age:'年龄',total:'总资产',real:'当前购买力',paid:'累计投入',profit:'投资收益',salary:'税后月薪',actual:'实际月薪',expense:'月支出',buy:'月可投资',cash:'现金余额',drawn:'累计取出',ndxValue:'纳指市值',spValue:'标普市值',buyN:'月投纳指',buyS:'月投标普',paidN:'纳指本金',paidS:'标普本金',profitN:'纳指收益',profitS:'标普收益',drawnN:'纳指取出',drawnS:'标普取出',debt:'未偿债务',normal:'正常路径'}
+const columns={age:'年龄',total:'名义净资产',real:'当前购买力',paid:'累计投入',profit:'投资收益',salary:'税后月薪',actual:'实际月薪',expense:'月支出',buy:'当月总买入',fromSalary:'工资定投',cash:'现金余额',drawn:'累计取出',ndxValue:'纳指市值',spValue:'标普市值',buyN:'月投纳指',buyS:'月投标普',paidN:'纳指本金',paidS:'标普本金',profitN:'纳指收益',profitS:'标普收益',drawnN:'纳指取出',drawnS:'标普取出',debt:'未偿债务',prices:'累计物价倍数',normal:'正常路径'}
 const lineSet=keys=>keys.split(' ').map(k=>[k,columns[k]])
 $('controls').innerHTML=fields.map(([title,...items],i)=>'<details open><summary>'+title+'</summary>'+items.map(([k,label,v,min,max,u])=>{
   const attrs=' aria-label="'+label+'" min="'+min+'" max="'+max+'" step="'+(u==='%'?0.01:1)+'" data-k="'+k+'"'
   return (k==='living'?'<label><input id="link" type="checkbox"> 生活成本跟随通胀</label>':'')+'<div class="field"><div class="row"><span>'+label+' <a title="数据依据" href="#research'+({ndx:5,sp:5,fx:5,cpi:5,initial:0,save:4,seed:0,cost:4,age:1,start:1,end:1,salary:1}[k]??i)+'">↗</a></span><label><input type="number" id="'+k+'"'+attrs+'>'+u+'</label></div><input type="range" id="r'+k+'"'+attrs+'></div>'
-}).join('')+['<p>工作前照常扣除支出。已工作时，起薪指入职时的工资。</p>','<p>周期为 0 时不升职，上限为 0 时不限薪。常规增速不含升职加薪。</p>','<a class="configure" id="mixInfo" href="#research"></a>',''][i]+'</details>').join('')
+}).join('')+['<p>工作前照常扣支出。起薪为入职时的税后名义月薪，满一年后首次调薪。</p>','<p>周期为 0 时不升职，上限为 0 时不限薪。常规增速不含升职加薪。</p>','<p>美元名义复合年化，含股息再投资，未扣通胀、费用与个人税费。</p><a class="configure" id="mixInfo" href="#research"></a>','<p>费用仅填收益中尚未扣除的年化成本。交易手续费和个人税费未另计。汇率为每美元兑人民币的年变化。</p>'][i]+'</details>').join('')
 function sync(skip){
   $('link').checked=state.link
   if(state.link) state.living=state.cpi
@@ -85,12 +88,16 @@ function render(dragging=false,skip){
   $('lab').querySelector('em').textContent=counterfactual?'冲击情景':'演示假设'
   $('mixInfo').innerHTML='纳指 / 标普　调整配置 ↗<br>初始 '+state.seedMix+'% / '+pct(100-state.seedMix)+'%　定投 '+state.flowMix+'% / '+pct(100-state.flowMix)+'%'
   const {last:r,hits,rows,gap}=result
+  const entry=rows.find(row=>row.age===state.start)
+  const warning=entry&&state.start>state.age&&entry.cash<-.005
+    ?'入职月初资金缺口 '+money(-entry.cash)+'，按无息欠款处理，后续结余先还款。'
+    :'期间存在资金缺口，按无息欠款处理，后续结余先还款。'
   $('summary').innerHTML='<div class="metrics">'+[
-    [r.age+' 岁总资产',money(r.total),'推演 '+(r.age-state.age)+' 年'],
-    ['实际购买力',money(r.real),'按当前物价折算'],
+    [r.age+' 岁名义净资产',money(r.total),'推演 '+(r.age-state.age)+' 年'],
+    ['实际购买力',money(r.real),'累计物价 × '+fmt(r.prices,3)],
     ['累计投入本金',money(r.paid),'累计收益 '+money(r.profit)],
     ['届时税后月薪','¥'+fmt(r.salary),'实际 ¥'+fmt(r.actual)]
-  ].map(([label,v,sub])=>'<div>'+label+'<b>'+v+'</b>'+sub+'</div>').join('')+'</div>'+(gap?'<p class="warn">期间存在资金缺口，按无息负债处理，后续结余优先偿还。</p>':'')
+  ].map(([label,v,sub])=>'<div>'+label+'<b>'+v+'</b>'+sub+'</div>').join('')+'</div>'+(gap?'<p class="warn">'+warning+'</p>':'')
   $('goals').innerHTML=hits.map((h,i)=>'<div><span>'+[100,500,1000][i]+' 万</span><b>'+(h===null?'未达到':Math.floor(h/12)+' 岁'+(h%12?' '+h%12+' 个月':''))+'</b></div>').join('')
   graphs()
   if(dragging)tableTimer=setTimeout(updateTable,90)
@@ -106,7 +113,7 @@ function updateTable(){
     const tr=body.rows[i]||body.insertRow()
     keys.forEach((k,j)=>{
       const cell=tr.cells[j]||tr.insertCell()
-      const value=fmt(row[k])
+      const value=fmt(row[k],k==='prices'?4:0)
       if(cell.textContent!==value)cell.textContent=value
     })
   })
@@ -118,7 +125,7 @@ $('zoom').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
 $('csv').onclick=()=>{
   if(frame)render()
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob(['\ufeff'+[Object.values(columns),...result.rows.map(r=>Object.keys(columns).map(k=>+r[k].toFixed(2)))].join('\n')],{type:'text/csv'}))
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+[Object.values(columns),...result.rows.map(r=>Object.keys(columns).map(k=>+r[k].toFixed(k==='prices'?6:2)))].join('\n')],{type:'text/csv'}))
   a.download='逐年明细.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 const dialog=document.querySelector('dialog')

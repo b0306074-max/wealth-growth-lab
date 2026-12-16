@@ -1,6 +1,6 @@
 const T=Timeline
 const sources={
- market:'美元总回报指数，含股息再投资。取每月最后有效收盘值的环比。<a href="https://fred.stlouisfed.org/series/NASDAQXNDX" target="_blank" rel="noopener">Nasdaq XNDX · FRED ↗</a>　<a href="https://github.com/vanexymx/sp500-historical-analysis/blob/da8abbbf808f3740ecd135fd17b3f6fcc7636e8b/data/SP500TR_monthly.json" target="_blank" rel="noopener">标普 500 TR · Yahoo Finance 月末快照（第三方整理）↗</a>',
+ market:'美元名义总回报指数，含股息再投资。取每月最后有效收盘值的环比。<a href="https://fred.stlouisfed.org/series/NASDAQXNDX" target="_blank" rel="noopener">Nasdaq XNDX · FRED ↗</a>　<a href="https://github.com/vanexymx/sp500-historical-analysis/blob/da8abbbf808f3740ecd135fd17b3f6fcc7636e8b/data/SP500TR_monthly.json" target="_blank" rel="noopener">标普 500 TR · Yahoo Finance 月末快照（第三方整理）↗</a>',
  cpi:'中国居民消费价格总指数，未季调，2015 = 100。使用月环比，仅在生活成本跟随通胀时影响支出。<a href="https://fred.stlouisfed.org/series/CHNCPIALLMINMEI" target="_blank" rel="noopener">OECD · FRED ↗</a>',
  fx:'每美元兑人民币月均价的环比。上涨代表美元升值，两指数均按未对冲处理，现金为人民币。<a href="https://fred.stlouisfed.org/series/EXCHUS" target="_blank" rel="noopener">美联储 EXCHUS · FRED ↗</a>'
 }
@@ -32,7 +32,7 @@ function paintCoverage(){
 }
 function paintProjection(run){
   if(!$('trajectory'))return
-  $('finalValue').textContent=state.end+' 岁净资产 '+money(run.last.total)
+  $('finalValue').textContent=state.end+' 岁名义净资产 '+money(run.last.total)
   chart($('trajectory'),run.rows,[['total','净资产'],['real','当前购买力']])
 }
 function initTimeline(){
