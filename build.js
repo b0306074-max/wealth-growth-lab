@@ -1,0 +1,6 @@
+const fs=require('node:fs')
+fs.mkdirSync('dist',{recursive:true})
+let html=fs.readFileSync('index.html','utf8')
+html=html.replace(/<script src="([\w.]+)"><\/script>/g,(_,name)=>'<script>'+fs.readFileSync(name,'utf8')+'</script>')
+html=html.replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+fs.readFileSync('style.css','utf8')+'</style>')
+fs.writeFileSync('dist/index.html',html)
