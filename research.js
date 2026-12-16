@@ -6,6 +6,9 @@ const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
 const pct=v=>+v.toFixed(2)
 function normalize(source={}){
   const p=structuredClone(demo)
+  p.events=Array.isArray(source.events)?source.events.filter(Boolean).map(cleanEvent):[]
+  p.reinvest=source.reinvest===true
+  if(Number.isFinite(source.overseas))p.overseas=clamp(source.overseas,0,100)
   for(const [k,,v,min,max,u] of inputs){
     const value=Number.isFinite(source[k])?source[k]:v
     p[k]=clamp(u==='%'?pct(value):Math.round(value),min,max)
@@ -81,12 +84,12 @@ function paintStudy(skip){
   const yuan=x=>'¥'+fmt(x,2)
   $('targetTotal').textContent=state.end+' 岁预计总资产 '+yuan(result.last.total)
   $('balances').innerHTML=[['纳指 100',r.ndxValue],['标普 500',r.spValue],['现金净额',r.cash],['总资产',r.total]].map(([l,x])=>'<div>'+l+'<b>'+yuan(x)+'</b></div>').join('')
-  $('seedMixNote').textContent='初始资产 '+yuan(state.seed)+' · 保留现金 '+yuan(first.cash)
+  $('seedMixNote').textContent='计划分配 · 初始资产 '+yuan(state.seed)+' · 实际现金 '+yuan(first.cash)
   $('flowMixNote').textContent=viewAge+' 岁当月 · 结余投资比例 '+pct(r.ratio)+'%'
   for(const k in splits){
-    const amount=k==='seedMix'?first.fund:r.buy
+    const amount=k==='seedMix'?state.seed*state.initial/100:r.buy
     $(k+'Sum').textContent=yuan(amount)
-    const cents=Math.round(amount*100),n=Math.round(cents*state[k]/100)
+    const cents=Math.round(amount*100),n=k==='seedMix'?Math.round(cents*state[k]/100):Math.round(r.buyN*100)
     for(let i=0;i<2;i++){
       const key=k+i,v=i?pct(100-state[k]):state[k]
       $(key+'Amount').textContent=yuan((i?cents-n:n)/100)

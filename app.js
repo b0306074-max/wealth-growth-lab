@@ -14,7 +14,7 @@ function saveDraft(){
 window.addEventListener('pagehide',saveDraft)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDraft()})
 document.addEventListener('change',e=>{if(e.target.tagName==='INPUT')saveDraft()})
-const columns={age:'年龄',total:'总资产',real:'当前购买力',paid:'累计投入',profit:'投资收益',salary:'税后月薪',actual:'实际月薪',expense:'月支出',buy:'月可投资',cash:'现金余额',drawn:'累计取出',ndxValue:'纳指市值',spValue:'标普市值',buyN:'月投纳指',buyS:'月投标普',paidN:'纳指本金',paidS:'标普本金',profitN:'纳指收益',profitS:'标普收益',drawnN:'纳指取出',drawnS:'标普取出'}
+const columns={age:'年龄',total:'总资产',real:'当前购买力',paid:'累计投入',profit:'投资收益',salary:'税后月薪',actual:'实际月薪',expense:'月支出',buy:'月可投资',cash:'现金余额',drawn:'累计取出',ndxValue:'纳指市值',spValue:'标普市值',buyN:'月投纳指',buyS:'月投标普',paidN:'纳指本金',paidS:'标普本金',profitN:'纳指收益',profitS:'标普收益',drawnN:'纳指取出',drawnS:'标普取出',debt:'未偿债务',normal:'正常路径'}
 const lineSet=keys=>keys.split(' ').map(k=>[k,columns[k]])
 $('controls').innerHTML=fields.map(([title,...items],i)=>'<details open><summary>'+title+'</summary>'+items.map(([k,label,v,min,max,u])=>{
   const attrs=' aria-label="'+label+'" min="'+min+'" max="'+max+'" step="'+(u==='%'?0.01:1)+'" data-k="'+k+'"'
@@ -52,9 +52,20 @@ function schedule(a){
   if(!frame)frame=requestAnimationFrame(()=>render(true))
 }
 $('controls').onfocusout=()=>sync()
+let counterfactual
 function graphs(){
+  if(!$('risk').hidden)return drawContrast($('contrast'),result,counterfactual)
+  if($('lab').hidden)return
   const rows=result.rows
-  chart($('wealth'),rows.slice(0,limit+1),lineSet('total real paid'),true)
+  const chartKey=counterfactual?'risk':'normal'
+  if($('wealth').dataset.mode!==chartKey){
+    $('wealth').replaceChildren()
+    $('wealth').dataset.mode=chartKey
+  }
+  if(counterfactual){
+    chart($('wealth'),rows.slice(0,limit+1),[['normal','正常路径'],['total','冲击路径'],['real','冲击后购买力']],true)
+    chart($('accounts'),rows,lineSet('ndxValue spValue cash'))
+  }else chart($('wealth'),rows.slice(0,limit+1),lineSet('total real paid'),true)
   chart($('income'),rows,lineSet('salary buy expense'))
   chart($('parts'),rows,lineSet('profit paid'))
 }
@@ -64,8 +75,13 @@ function render(dragging=false,skip){
   frame=0
   clearTimeout(tableTimer)
   result=simulate(state)
+  counterfactual=state.events.some(e=>e.enabled)?simulate({...state,events:[]}):null
+  result.rows.forEach((r,i)=>r.normal=counterfactual?counterfactual.rows[i].total:r.total)
   if(!dragging)saveDraft()
   if(!$('research').hidden){paintStudy(skip);return}
+  $('riskSummary').hidden=!counterfactual
+  if(counterfactual)$('detailsRisk').innerHTML=riskReport(result,counterfactual)
+  $('lab').querySelector('em').textContent=counterfactual?'冲击情景':'演示假设'
   $('mixInfo').innerHTML='纳指 / 标普　调整配置 ↗<br>初始 '+state.seedMix+'% / '+pct(100-state.seedMix)+'%　定投 '+state.flowMix+'% / '+pct(100-state.flowMix)+'%'
   const {last:r,hits,rows,gap}=result
   $('summary').innerHTML='<div class="metrics">'+[
@@ -141,16 +157,21 @@ function comparePlans(){
   for(const [k,l,,,,u] of inputs)if(k!=='end')row(l,(cell,o)=>cell.textContent=o.p[k]+u)
   for(const k in splits)row(splits[k]+'（纳指 / 标普）',(cell,o)=>cell.textContent=o.p[k]+'% / '+pct(100-o.p[k])+'%')
   for(const k in groups)row(groups[k],(cell,o)=>cell.textContent=o.p[k].map(s=>s.from+'–'+s.to+' 岁 × '+s.factor).join('，')||'全年龄段 × 1')
+  row('已启用冲击',(cell,o)=>cell.textContent=o.p.events.filter(e=>e.enabled).map(e=>e.name).join('、')||'无')
   if(!dialog.open)dialog.showModal()
 }
 $('compare').onclick=comparePlans
 function route(){
   const research=location.hash.startsWith('#research')
-  $('lab').hidden=research;$('research').hidden=!research
+  const risk=location.hash==='#risk'
+  $('risk').hidden=!risk
+  $('hazard').className=risk?'selected':''
+  $('lab').hidden=research||risk;$('research').hidden=!research
   $('study').className=research?'selected':''
-  $('home').className=research?'':'selected'
+  $('home').className=research||risk?'':'selected'
   cancelAnimationFrame(frame);frame=0;clearTimeout(tableTimer)
   window.scrollTo(0,0)
+  if(risk){riskPage();return}
   if(research){
     result=simulate(state)
     initStudy()
@@ -163,7 +184,8 @@ function route(){
   }else{sync();render()}
 }
 window.onhashchange=route
-window.onresize=()=>{if(!$('lab').hidden)graphs()}
+window.onresize=graphs
 if(innerWidth<=820)document.querySelectorAll('#controls details').forEach(d=>d.open=false)
 bindStudy()
+bindRisk()
 route()

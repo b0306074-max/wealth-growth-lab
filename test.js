@@ -46,3 +46,71 @@ for(const row of sim({...demo,start:24,flowMix:10,seedMix:70}).rows){
   near(row.ndxValue,row.paidN+row.profitN-row.drawnN)
   near(row.spValue,row.paidS+row.profitS-row.drawnS)
 }
+
+const flat={...demo,age:22,end:23,seed:10000,initial:100,salary:0,cost:0,
+  raise:0,cpi:0,ndx:0,sp:0,fee:0,save:100,seedMix:60,flowMix:50,overseas:100}
+const event=(type,props={})=>({type,age:22,months:12,channel:2,enabled:true,...props})
+function check(changes,...events){
+  const adapter=(m,rates)=>rates.map(r=>(1+r/100)**(1/12))
+  adapter.audit=({net,expected})=>near(net,expected)
+  const p={...flat,...changes,events}
+  const r=sim(p,adapter)
+  for(const a of r.rows){
+    near(a.total,a.cash+a.paid+a.profit-a.drawn-a.debt)
+    assert(a.ndxValue>=-1e-7&&a.spValue>=-1e-7)
+  }
+  return r
+}
+assert.deepEqual(sim({...demo,events:[event('job',{enabled:false})]}),sim(demo))
+near(sim(demo).last.total,20014884.795190156)
+const capped=check({salary:1000,end:24},event('annual',{amount:12000,permanent:true}))
+near(capped.last.fund,24000)
+near(capped.last.cash,10000)
+near(capped.stats.blocked,10000)
+const local=check({salary:1000,overseas:50},event('close',{channel:0}),event('limit',{amount:200,channel:1}))
+near(local.last.fund,2400);near(local.last.cash,19600)
+const release=check({salary:1000,reinvest:true},event('close',{months:6}))
+near(release.stats.redeployed,16000)
+near(release.last.cash,0)
+near(check({cost:1000,reinvest:true},event('close',{months:6})).last.total,-2000)
+const crash=event('crash',{n:-50,s:-25})
+const drop=check({},crash)
+near(drop.last.total,6000);near(drop.stats.dd[0],.5);near(drop.stats.marketDD,.375)
+near(check({},crash,event('fx',{n:-10,s:-10})).last.total,5400)
+near(check({},event('bear',{n:-20,s:-10})).last.total,8400)
+near(check({ndx:20,sp:20},event('flat')).last.total,10000)
+near(check({end:24},crash,event('recover',{age:23,n:20,s:10})).last.total,6900)
+near(check({salary:100},event('lower',{policy:'pause'})).last.cash,1200)
+const more=check({initial:50},{...crash,policy:'extra',threshold:20,extra:3000})
+near(more.stats.extra,5000);near(more.last.total,8000)
+const locked=check({cost:100},event('freeze'),event('force',{percent:80}))
+near(locked.stats.forced,0);near(locked.stats.unfilled,8000)
+near(locked.stats.shortfall,1200);near(locked.last.total,8800)
+near(check({},event('force',{percent:30})).stats.forced,3000)
+near(check({salary:1000},event('job',{months:3})).last.total,19000)
+near(check({salary:1000},event('cut',{relative:true,percent:20})).last.total,19600)
+near(check({salary:1000,raise:10,end:24},event('stall',{age:23})).last.total,34000)
+near(check({},event('loan',{amount:10000,interest:10})).last.total,-1000)
+near(check({},event('loss',{relative:true,percent:50})).last.total,5000)
+const compound=check({cost:1000},crash,event('freeze',{percent:100}),event('spend',{amount:5000}))
+near(compound.last.total,-11000);near(compound.stats.shortfall,17000)
+const wipe=check({cost:1000},event('crash',{n:-100,s:-100}),event('job'))
+near(wipe.last.fund,0);near(wipe.last.total,-12000)
+
+
+const partial=check({cost:1000},event('freeze',{percent:50}))
+near(partial.last.fund,5000)
+near(partial.last.cash,-7000)
+near(partial.stats.liquidated,5000)
+
+const monthlyLimit=check({salary:1000,seed:0},event('limit',{amount:300}))
+near(monthlyLimit.stats.blocked,8400)
+near(monthlyLimit.last.fund,3600)
+near(check({salary:1000},{...crash,policy:'extra',threshold:0},event('flat',{policy:'pause'})).stats.extra,0)
+near(check({salary:0},event('force',{percent:25}),event('force',{percent:40})).stats.forced,4000)
+near(check({salary:1000},event('family',{repeat:true,amount:400})).last.total,17200)
+near(check({salary:1000},event('loan',{amount:5000,interest:0})).last.debt,0)
+near(check({salary:1000},event('loan',{amount:5000,interest:0})).last.total,17000)
+near(check({salary:500,overseas:50},event('annual',{channel:0,amount:2000}),event('limit',{channel:1,amount:500}),event('job',{months:3}),crash).last.total,10000-(2000+500)*(.6*.5+.4*.25)+9*500)
+
+console.log('Stress cases and monthly conservation passed')

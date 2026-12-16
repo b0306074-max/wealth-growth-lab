@@ -4,5 +4,5 @@ const fields=[
 ['投资策略',['ndx','纳指预期年化收益',9,-30,30,'%'],['sp','标普预期年化收益',7,-30,30,'%'],['save','结余投资比例',90,0,100,'%'],['initial','初始资产投资比例',100,0,100,'%']],
 ['经济环境',['cpi','预期年通胀率',2,-5,15,'%'],['living','生活成本年增长率',2,-5,20,'%'],['fee','年化投资费用率',0.2,0,5,'%']]]
 const inputs=fields.flatMap(g=>g.slice(1))
-const demo={...Object.fromEntries(inputs.map(([k,,v])=>[k,v])),link:true,seedMix:60,flowMix:60,growth:[],saving:[]}
+const demo={...Object.fromEntries(inputs.map(([k,,v])=>[k,v])),link:true,seedMix:60,flowMix:60,growth:[],saving:[],events:[],overseas:50,reinvest:false}
 if(typeof module!=='undefined') module.exports=demo

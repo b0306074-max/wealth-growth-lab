@@ -44,3 +44,35 @@ input[type=range]::-webkit-slider-thumb{width:16px;height:16px}
 @media(max-width:460px){.stage,.allocation{padding:10px;font-size:12px}.stage input[type=number]{width:43px;padding:5px 2px}.stage button{margin:0}.allocation b{margin-right:3px}.allocation input[type=number]{width:44px}.stage .row{gap:3px}}
 
 #targetTotal{color:#2356ca}.allocation b,.snapshot b{overflow-wrap:anywhere}
+
+#risk{max-width:1380px;margin:auto;padding-bottom:40px}
+.riskGrid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(0,2fr);gap:18px}
+.riskGrid article:first-child{margin-top:0}
+#risk a,#riskSummary a,#riskDelta{color:#245ce7}
+#riskDelta{font-size:13px;text-align:right}
+.newEvent{width:100%;text-align:left;margin-top:12px;padding:14px 12px;color:#586981;font-size:13px}
+.newEvent span{float:right;font-size:16px}
+.tone0{--tone:#315fed}.tone1{--tone:#008b80}.tone2{--tone:#af631c}
+.newEvent b,.event b,.newEvent span{color:var(--tone)}
+#channels{margin-top:14px;padding-bottom:0}
+#channels summary,.riskGrid summary{font-size:14px}
+#channels[open] summary{margin-bottom:14px}
+.event{border-top:1px solid #e3eaf3;margin-top:14px;padding-top:14px}
+.event p{margin:7px 0}.event b{max-width:70%;overflow-wrap:anywhere}
+.track{position:relative;background:#e9eef6;height:6px;border-radius:6px;overflow:hidden;margin:12px 0}
+.track i{position:absolute;height:100%;min-width:4px;border-radius:6px;background:var(--tone)}
+.event button{padding:4px 10px;font-size:12px}
+.riskNumbers,#impact{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:16px;background:#f5f8fe;border-radius:10px;font-size:12px;color:#64738a;margin-top:16px}
+.riskNumbers b,#impact b{display:block;font-size:clamp(14px,1.18vw,19px);color:#142644;overflow-wrap:anywhere}
+#impact{grid-template-columns:repeat(3,minmax(0,1fr))}
+#accounts,#contrast{position:relative}#contrast canvas{height:265px}
+#eventForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#eventForm label{color:#425775}
+#eventForm input:not([type=checkbox]),#eventForm select,#offshore{display:block;width:100%;margin-top:5px;border:1px solid #dce4f0;padding:9px;border-radius:7px;color:#132d54;font:inherit;text-align:left;background:white}
+#offshore{display:inline-block;width:82px}
+#eventForm p{grid-column:1/-1;margin:0}
+.check{align-self:center}
+input[type=checkbox]{accent-color:#255ce7;vertical-align:middle}
+@media(max-width:1100px){.riskNumbers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.riskGrid{display:flex;flex-direction:column}.riskGrid>div{min-width:0}}
+@media(max-width:540px){#eventForm{gap:10px}dialog{padding:14px}#eventForm label{font-size:12px}#impact{gap:6px;padding:10px}#riskDelta{max-width:60%}.riskNumbers{padding:12px}.legend{flex-wrap:wrap}nav{gap:12px}nav strong{margin:0}}
