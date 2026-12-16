@@ -1,19 +1,32 @@
 const $=id=>document.getElementById(id)
-let state={...demo}, plans=[], result, limit=101
-try{plans=JSON.parse(localStorage.getItem('wealth-v1')||'[]')}catch{}
-const columns={age:'年龄',total:'总资产',real:'当前购买力',paid:'累计投入',profit:'投资收益',salary:'税后月薪',actual:'实际月薪',expense:'月支出',buy:'月可投资',cash:'现金余额',drawn:'累计取出'}
+let state=normalize(), plans=[], result, limit=101
+const draftKey='projection-draft-v2'
+try{
+  state=normalize(JSON.parse(localStorage.getItem(draftKey)||'{}'))
+  plans=JSON.parse(localStorage.getItem('wealth-v1')||'[]').map(o=>({name:o.name,p:normalize(o.p)}))
+}catch{}
+let saveTimer
+function saveDraft(){
+  clearTimeout(saveTimer)
+  try{localStorage.setItem(draftKey,JSON.stringify(state))}
+  catch{document.querySelector('nav small').textContent='本地存储不可用'}
+}
+window.addEventListener('pagehide',saveDraft)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDraft()})
+document.addEventListener('change',e=>{if(e.target.tagName==='INPUT')saveDraft()})
+const columns={age:'年龄',total:'总资产',real:'当前购买力',paid:'累计投入',profit:'投资收益',salary:'税后月薪',actual:'实际月薪',expense:'月支出',buy:'月可投资',cash:'现金余额',drawn:'累计取出',ndxValue:'纳指市值',spValue:'标普市值',buyN:'月投纳指',buyS:'月投标普',paidN:'纳指本金',paidS:'标普本金',profitN:'纳指收益',profitS:'标普收益',drawnN:'纳指取出',drawnS:'标普取出'}
 const lineSet=keys=>keys.split(' ').map(k=>[k,columns[k]])
 $('controls').innerHTML=fields.map(([title,...items],i)=>'<details open><summary>'+title+'</summary>'+items.map(([k,label,v,min,max,u])=>{
   const attrs=' aria-label="'+label+'" min="'+min+'" max="'+max+'" step="'+(u==='%'?0.01:1)+'" data-k="'+k+'"'
-  return (k==='living'?'<label><input id="link" type="checkbox"> 生活成本跟随通胀</label>':'')+'<div class="field"><div class="row"><span>'+label+' <a title="数据依据" href="#research'+i+'">↗</a></span><label><input type="number" id="'+k+'"'+attrs+'>'+u+'</label></div><input type="range" id="r'+k+'"'+attrs+'></div>'
-}).join('')+['<p>工作前照常扣除支出。已工作时，起薪指入职时的工资。</p>','<p>周期为 0 时不升职，上限为 0 时不限薪。常规增速不含升职加薪。</p>','<p>按月再平衡，未投资部分保留为现金。</p>',''][i]+'</details>').join('')
+  return (k==='living'?'<label><input id="link" type="checkbox"> 生活成本跟随通胀</label>':'')+'<div class="field"><div class="row"><span>'+label+' <a title="数据依据" href="#research'+({initial:0,save:4,seed:0,cost:4,age:1,start:1,end:1,salary:1}[k]??i)+'">↗</a></span><label><input type="number" id="'+k+'"'+attrs+'>'+u+'</label></div><input type="range" id="r'+k+'"'+attrs+'></div>'
+}).join('')+['<p>工作前照常扣除支出。已工作时，起薪指入职时的工资。</p>','<p>周期为 0 时不升职，上限为 0 时不限薪。常规增速不含升职加薪。</p>','<a class="configure" id="mixInfo" href="#research"></a>',''][i]+'</details>').join('')
 function sync(skip){
   $('link').checked=state.link
   if(state.link) state.living=state.cpi
   for(const [k] of inputs){
     const key=skip?.dataset.k
     if(key && k!==key && !(key==='age'&&k==='end') &&
-      !(key==='cpi'&&k==='living') && !(['mix','other'].includes(key)&&['mix','other'].includes(k)))continue
+      !(key==='cpi'&&k==='living'))continue
     const a=$(k),b=$('r'+k)
     if(k==='end')a.min=b.min=state.age+1
     if(a!==skip)a.value=state[k]
@@ -27,11 +40,15 @@ $('controls').oninput=({target:a})=>{
   if(a.id==='link')state.link=a.checked
   else if(k&&a.value!==''){
     state[k]=Math.max(+a.min,Math.min(+a.max,a.step==='1'?Math.round(+a.value):+Number(a.value).toFixed(2)))
-    if(k==='mix'||k==='other')state[k==='mix'?'other':'mix']=+(100-state[k]).toFixed(2)
     state.end=Math.max(state.age+1,state.end)
   }else return
   sync(a)
-  if(a.type!=='range')return render(true)
+  schedule(a)
+}
+function schedule(a){
+  clearTimeout(saveTimer)
+  saveTimer=setTimeout(saveDraft,140)
+  if(a.type!=='range')return render(true,a)
   if(!frame)frame=requestAnimationFrame(()=>render(true))
 }
 $('controls').onfocusout=()=>sync()
@@ -42,11 +59,14 @@ function graphs(){
   chart($('parts'),rows,lineSet('profit paid'))
 }
 let frame=0,tableTimer
-function render(dragging=false){
+function render(dragging=false,skip){
   cancelAnimationFrame(frame)
   frame=0
   clearTimeout(tableTimer)
   result=simulate(state)
+  if(!dragging)saveDraft()
+  if(!$('research').hidden){paintStudy(skip);return}
+  $('mixInfo').innerHTML='纳指 / 标普　调整配置 ↗<br>初始 '+state.seedMix+'% / '+pct(100-state.seedMix)+'%　定投 '+state.flowMix+'% / '+pct(100-state.flowMix)+'%'
   const {last:r,hits,rows,gap}=result
   $('summary').innerHTML='<div class="metrics">'+[
     [r.age+' 岁总资产',money(r.total),'推演 '+(r.age-state.age)+' 年'],
@@ -86,7 +106,7 @@ $('csv').onclick=()=>{
 }
 const dialog=document.querySelector('dialog')
 $('close').onclick=()=>dialog.close()
-function loadPlan(p){state={...p};sync();render();dialog.close()}
+function loadPlan(p){state=normalize(p);sync();render();dialog.close()}
 $('reset').onclick=()=>loadPlan(demo)
 function persist(next){
   try{localStorage.setItem('wealth-v1',JSON.stringify(next));plans=next;return true}
@@ -98,7 +118,7 @@ $('savePlan').onclick=()=>{
   dialog.showModal();$('name').select()
   $('modal').querySelector('form').onsubmit=e=>{
     e.preventDefault()
-    if(persist([...plans,{name:$('name').value,p:{...state}}]))comparePlans()
+    if(persist([...plans,{name:$('name').value,p:normalize(state)}]))comparePlans()
   }
 }
 function comparePlans(){
@@ -119,6 +139,8 @@ function comparePlans(){
   })
   for(const k of ['age','total','real','paid','profit','salary','actual','buy'])row(k==='age'?'目标年龄':columns[k],(cell,o)=>cell.textContent=fmt(o.r[k]))
   for(const [k,l,,,,u] of inputs)if(k!=='end')row(l,(cell,o)=>cell.textContent=o.p[k]+u)
+  for(const k in splits)row(splits[k]+'（纳指 / 标普）',(cell,o)=>cell.textContent=o.p[k]+'% / '+pct(100-o.p[k])+'%')
+  for(const k in groups)row(groups[k],(cell,o)=>cell.textContent=o.p[k].map(s=>s.from+'–'+s.to+' 岁 × '+s.factor).join('，')||'全年龄段 × 1')
   if(!dialog.open)dialog.showModal()
 }
 $('compare').onclick=comparePlans
@@ -127,11 +149,21 @@ function route(){
   $('lab').hidden=research;$('research').hidden=!research
   $('study').className=research?'selected':''
   $('home').className=research?'':'selected'
-  if(research)$('research').innerHTML='<h1>数据研究</h1><p>待采集与核验 · 主页默认参数均为演示假设</p>'+topics.map(([title,desc],i)=>'<article class="'+(location.hash==='#research'+i?'focus':'')+'"><h2>'+title+'</h2><p>'+desc+'</p>均值　 中位数　 分位数　 极端情况　 个体差异<p>来源、样本范围及统计口径待核验</p></article>').join('')
-  else graphs()
+  cancelAnimationFrame(frame);frame=0;clearTimeout(tableTimer)
   window.scrollTo(0,0)
+  if(research){
+    result=simulate(state)
+    initStudy()
+    const target=$('panel'+location.hash.slice(9))
+    if(target){
+      target.classList.add('focus')
+      if(target.id==='panel3')target.querySelector('details').open=true
+      target.scrollIntoView({block:'nearest'})
+    }
+  }else{sync();render()}
 }
 window.onhashchange=route
-window.onresize=graphs
-if(innerWidth<=820)document.querySelectorAll('details').forEach(d=>d.open=false)
-sync();render();route()
+window.onresize=()=>{if(!$('lab').hidden)graphs()}
+if(innerWidth<=820)document.querySelectorAll('#controls details').forEach(d=>d.open=false)
+bindStudy()
+route()
