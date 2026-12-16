@@ -1,11 +1,12 @@
 const splits={seedMix:'初始资金配置',flowMix:'后续定投配置'}
 const groups={growth:'工资增长系数',saving:'结余投资系数'}
 const indices=['纳斯达克 100','标普 500']
-const evidence=(title,body)=>'<details class="evidence"><summary>'+title+'</summary><p>'+body+'</p><p>待核验 · 数据来源、样本期、均值、中位数、分位数与极端情况尚未录入。</p></details>'
+const evidence=(title,body)=>'<details class="evidence"><summary>'+title+'</summary><p>'+body+'</p>'+(['指数回报与回撤','通胀与实际购买力','定投与滚动收益'].includes(title)?'<a href="#research5">查看月度数据与来源 ↗</a>':'<p>待核验 · 数据来源、样本期、均值、中位数、分位数与极端情况尚未录入。</p>')+'</details>'
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
 const pct=v=>+v.toFixed(2)
 function normalize(source={}){
   const p=structuredClone(demo)
+  p.clips=Timeline.clean(source.clips)
   p.events=Array.isArray(source.events)?source.events.filter(Boolean).map(cleanEvent):[]
   p.reinvest=source.reinvest===true
   if(Number.isFinite(source.overseas))p.overseas=clamp(source.overseas,0,100)
@@ -48,13 +49,14 @@ let viewAge
 function initStudy(){
   viewAge=clamp(Math.max(state.start,state.age),state.age,state.end)
   $('research').innerHTML='<div class="row toolbar"><a href="#">← 返回推演</a><em>演示假设</em></div>'+
-   '<article class="snapshot"><div class="row"><label>查看年龄　<select id="viewAge"></select></label><span>月初持仓 · 元</span></div><div id="balances"></div><p><b id="targetTotal"></b>　持仓不自动再平衡。</p></article>'+
+   '<article id="timeline"></article><article class="snapshot"><div class="row"><label>查看年龄　<select id="viewAge"></select></label><span>月初持仓 · 元</span></div><div id="balances"></div><p><b id="targetTotal"></b>　持仓不自动再平衡。</p></article>'+
    '<div class="studyGrid">'+Object.keys(splits).map(splitCard).join('')+Object.keys(groups).map(stageCard).join('')+'</div>'+
    '<article id="panel3">'+evidence('通胀与实际购买力','中国 CPI、生活成本与个人消费结构。')+evidence('其他参数与数据来源','投资费用、现金管理及统计口径。')+'</article>'
   $('viewAge').innerHTML=result.rows.map(r=>'<option value="'+r.age+'">'+r.age+' 岁</option>').join('')
   $('viewAge').value=viewAge
   $('viewAge').onchange=e=>{viewAge=+e.target.value;paintStudy()}
   for(const k in groups)stageList(k)
+  initTimeline()
   paintStudy()
 }
 function stageList(k){
@@ -80,6 +82,7 @@ function addStage(k){
   list.sort((a,b)=>a.from-b.from)
 }
 function paintStudy(skip){
+  paintProjection(result)
   const r=result.rows[viewAge-state.age],first=result.rows[0]
   const yuan=x=>'¥'+fmt(x,2)
   $('targetTotal').textContent=state.end+' 岁预计总资产 '+yuan(result.last.total)

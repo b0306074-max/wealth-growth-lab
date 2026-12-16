@@ -18,7 +18,7 @@ const columns={age:'年龄',total:'总资产',real:'当前购买力',paid:'累�
 const lineSet=keys=>keys.split(' ').map(k=>[k,columns[k]])
 $('controls').innerHTML=fields.map(([title,...items],i)=>'<details open><summary>'+title+'</summary>'+items.map(([k,label,v,min,max,u])=>{
   const attrs=' aria-label="'+label+'" min="'+min+'" max="'+max+'" step="'+(u==='%'?0.01:1)+'" data-k="'+k+'"'
-  return (k==='living'?'<label><input id="link" type="checkbox"> 生活成本跟随通胀</label>':'')+'<div class="field"><div class="row"><span>'+label+' <a title="数据依据" href="#research'+({initial:0,save:4,seed:0,cost:4,age:1,start:1,end:1,salary:1}[k]??i)+'">↗</a></span><label><input type="number" id="'+k+'"'+attrs+'>'+u+'</label></div><input type="range" id="r'+k+'"'+attrs+'></div>'
+  return (k==='living'?'<label><input id="link" type="checkbox"> 生活成本跟随通胀</label>':'')+'<div class="field"><div class="row"><span>'+label+' <a title="数据依据" href="#research'+({ndx:5,sp:5,fx:5,cpi:5,initial:0,save:4,seed:0,cost:4,age:1,start:1,end:1,salary:1}[k]??i)+'">↗</a></span><label><input type="number" id="'+k+'"'+attrs+'>'+u+'</label></div><input type="range" id="r'+k+'"'+attrs+'></div>'
 }).join('')+['<p>工作前照常扣除支出。已工作时，起薪指入职时的工资。</p>','<p>周期为 0 时不升职，上限为 0 时不限薪。常规增速不含升职加薪。</p>','<a class="configure" id="mixInfo" href="#research"></a>',''][i]+'</details>').join('')
 function sync(skip){
   $('link').checked=state.link
@@ -55,7 +55,8 @@ $('controls').onfocusout=()=>sync()
 let counterfactual
 function graphs(){
   if(!$('risk').hidden)return drawContrast($('contrast'),result,counterfactual)
-  if($('lab').hidden)return
+  if($('lab').hidden){if(!$('research').hidden)paintProjection(result);return}
+  paintCoverage()
   const rows=result.rows
   const chartKey=counterfactual?'risk':'normal'
   if($('wealth').dataset.mode!==chartKey){
@@ -122,7 +123,7 @@ $('csv').onclick=()=>{
 }
 const dialog=document.querySelector('dialog')
 $('close').onclick=()=>dialog.close()
-function loadPlan(p){state=normalize(p);sync();render();dialog.close()}
+function loadPlan(p){clearHistoryEdits();state=normalize(p);sync();dialog.close();saveDraft();route()}
 $('reset').onclick=()=>loadPlan(demo)
 function persist(next){
   try{localStorage.setItem('wealth-v1',JSON.stringify(next));plans=next;return true}
@@ -157,6 +158,7 @@ function comparePlans(){
   for(const [k,l,,,,u] of inputs)if(k!=='end')row(l,(cell,o)=>cell.textContent=o.p[k]+u)
   for(const k in splits)row(splits[k]+'（纳指 / 标普）',(cell,o)=>cell.textContent=o.p[k]+'% / '+pct(100-o.p[k])+'%')
   for(const k in groups)row(groups[k],(cell,o)=>cell.textContent=o.p[k].map(s=>s.from+'–'+s.to+' 岁 × '+s.factor).join('，')||'全年龄段 × 1')
+  row('历史片段',(cell,o)=>cell.textContent=o.p.clips.map(c=>Timeline.labels[c.track]+' '+Timeline.dates(c)+' → '+Timeline.range(c)).join('、')||'无')
   row('已启用冲击',(cell,o)=>cell.textContent=o.p.events.filter(e=>e.enabled).map(e=>e.name).join('、')||'无')
   if(!dialog.open)dialog.showModal()
 }
@@ -175,7 +177,7 @@ function route(){
   if(research){
     result=simulate(state)
     initStudy()
-    const target=$('panel'+location.hash.slice(9))
+    const target=location.hash==='#research5'?$('timeline'):$('panel'+location.hash.slice(9))
     if(target){
       target.classList.add('focus')
       if(target.id==='panel3')target.querySelector('details').open=true

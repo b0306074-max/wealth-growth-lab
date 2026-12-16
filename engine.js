@@ -1,3 +1,4 @@
+const timelineModel=typeof module!=='undefined'?require('./timeline'):Timeline
 const shockModel=typeof module!=='undefined'?require('./shocks'):{scheduleEvents,marketFactors}
 function coefficient(stages,age){
   return stages.find(s=>s.from<=age && age<=s.to)?.factor ?? 1
@@ -6,6 +7,9 @@ function simulate(p,history){
   const events=shockModel.scheduleEvents(p)
   const monthly=r=>(1+r/100)**(1/12)
   const fee=monthly(-p.fee),inflation=monthly(p.cpi),living=monthly(p.link?p.cpi:p.living)
+  const tracks=timelineModel.compile(p)
+  const fxDefault=monthly(p.fx||0)
+  let deflator=1
   const months=(p.end-p.age)*12,rows=[],hits=[null,null,null]
   const stats={blocked:0,redeployed:0,forced:0,liquidated:0,unfilled:0,extra:0,interest:0,shortfall:0,empty:null,dd:[0,0],marketDD:0}
   const split=events.some(e=>e.kind===0)
@@ -90,7 +94,8 @@ function simulate(p,history){
     const debt=loans.reduce((v,l)=>v+l.balance,0)
     const total=cash+fund-debt
     ;[1e6,5e6,1e7].forEach((goal,i)=>{if(total>=goal-1e-7)hits[i]??=p.age*12+m})
-    const basic=p.cost*living**m
+    const prices=tracks.cpi.length?deflator:inflation**m
+    const basic=p.cost*(p.link?prices:living**m)
     let income=salary,expense=basic,newDebt=0
     for(const e of active){
       if(e.kind!==2)continue
@@ -106,8 +111,8 @@ function simulate(p,history){
       }else expense+=cost
     }
     const surplus=income-expense
-    const row={age,total,real:total/inflation**m,paid:sum(paid),profit:sum(profit),salary:income,
-      actual:income/inflation**m,expense,cash,fund,drawn:sum(drawn),ndxValue:nv,spValue:sv,
+    const row={age,total,real:total/prices,paid:sum(paid),profit:sum(profit),salary:income,
+      actual:income/prices,expense,cash,fund,drawn:sum(drawn),ndxValue:nv,spValue:sv,
       paidN:paid[0],paidS:paid[1],profitN:profit[0],profitS:profit[1],drawnN:drawn[0],drawnS:drawn[1],ratio,debt}
     if(m%12===0)rows.push(row)
     if(m===months){
@@ -115,7 +120,11 @@ function simulate(p,history){
       row.buyN=row.buy*p.flowMix/100;row.buyS=row.buy-row.buyN
       break
     }
-    const {factors,pause}=shockModel.marketFactors(p,active,m,history)
+    deflator*=tracks.cpi[m]??inflation
+    const conversion=tracks.fx[m]??fxDefault
+    const {factors,pause}=shockModel.marketFactors(p,active,m,history,tracks.market[m])
+    factors[0]*=conversion
+    factors[1]*=conversion
     for(let i=0;i<2;i++){
       price[i]*=factors[i]
       peak[i]=Math.max(peak[i],price[i])

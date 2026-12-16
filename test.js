@@ -114,3 +114,67 @@ near(check({salary:1000},event('loan',{amount:5000,interest:0})).last.total,1700
 near(check({salary:500,overseas:50},event('annual',{channel:0,amount:2000}),event('limit',{channel:1,amount:500}),event('job',{months:3}),crash).last.total,10000-(2000+500)*(.6*.5+.4*.25)+9*500)
 
 console.log('Stress cases and monthly conservation passed')
+
+const timeline=require('./timeline')
+const clip=(track,year,age,len=180)=>({track,src:year*12,at:age*12,len})
+const block=clip('market',2000,25)
+const path={...demo,age:22,end:60,seed:100000,fee:0,salary:0,cost:0,initial:100,seedMix:60,ndx:9,sp:6,cpi:2}
+const flatPath=sim(path)
+assert.deepEqual(sim({...path,clips:[]}),flatPath)
+const withBlock=sim({...path,clips:[block]})
+const mapped=timeline.compile({...path,clips:[block]})
+assert.equal(mapped.market.filter(Boolean).length,180)
+assert.equal(mapped.market[35],undefined)
+assert.equal(mapped.market[216],undefined)
+assert.deepEqual(withBlock.rows.slice(0,4),flatPath.rows.slice(0,4))
+for(const [i,k] of ['ndxValue','spValue'].entries()){
+  const gross=1+timeline.series(block,i).total
+  near(withBlock.rows[18][k]/flatPath.rows[3][k],gross)
+  near(withBlock.rows[19][k]/withBlock.rows[18][k],i?1.06:1.09)
+  const later=sim({...path,clips:[clip('market',2000,30)]})
+  near(later.rows[8][k],flatPath.rows[8][k])
+  near(later.rows[23][k]/later.rows[8][k],gross)
+  const twice=sim({...path,clips:[block,clip('market',2000,40)]})
+  near(twice.rows[33][k]/twice.rows[3][k],gross**2)
+}
+const pair=[clip('market',2000,25,60),clip('market',2005,30,120)]
+assert.deepEqual(sim({...path,clips:pair}),withBlock)
+assert(timeline.issue(clip('market',2001,27),[block]))
+assert(timeline.issue(clip('market',1995,22)))
+assert.equal(timeline.clean([block,block]).length,1)
+const cpiClip=clip('cpi',2000,25),fxClip=clip('fx',2000,25)
+const all=sim({...path,clips:[block,cpiClip,fxClip]})
+const onlyCPI=sim({...path,clips:[cpiClip]})
+const fxGrowth=1+timeline.series(fxClip).total
+near(onlyCPI.last.total,flatPath.last.total)
+near(onlyCPI.last.real,flatPath.last.total/(1.02**23*(1+timeline.series(cpiClip).total)))
+near(all.last.total/withBlock.last.total,fxGrowth)
+near(all.last.real/onlyCPI.last.real,all.last.total/flatPath.last.total)
+near(sim({...path,fx:2,clips:[fxClip]}).last.total/flatPath.last.total,1.02**23*fxGrowth)
+near(sim({...path,initial:0,clips:[block,fxClip]}).last.total,path.seed)
+const shorter=sim({...path,end:30,clips:[block]})
+near(shorter.last.total,withBlock.rows[8].total)
+const shifted=timeline.compile({...path,age:31,clips:[block]})
+assert.deepEqual(shifted.market[0],mapped.market[108])
+const invest={...path,salary:4000,raise:0,period:0,cost:0,flowMix:70,save:100,clips:[block,fxClip,cpiClip]}
+const series=timeline.compile(invest)
+let nd=60000,sp=40000
+for(let m=0;m<456;m++){
+  const [a,b]=series.market[m]??[1.09**(1/12),1.06**(1/12)]
+  nd=nd*a*(series.fx[m]??1)+2800
+  sp=sp*b*(series.fx[m]??1)+1200
+}
+const invested=sim(invest)
+near(invested.last.total,nd+sp)
+for(const r of invested.rows)near(r.total,r.cash+r.paid+r.profit-r.drawn-r.debt)
+for(const [i,expected] of [25.88,25.02].entries()){
+  const actual=timeline.series(clip('market',2024,22,12),i).total
+  assert.equal((actual*100).toFixed(2),String(expected))
+}
+for(const [key,source] of Object.entries(timeline.data)){
+  for(const item of source.rows){
+    assert.equal(Array.isArray(item),key==='market')
+    assert([item].flat().every(v=>Number.isFinite(v)&&v>0))
+  }
+}
+console.log('Timeline mapping, fees, currency, real value and monthly cash flows passed')

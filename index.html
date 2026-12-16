@@ -3,9 +3,9 @@
 <main><div id="lab"><div class="row toolbar"><em>演示假设</em><div><button id="compare">⇄　方案对比</button> <button class="blue" id="savePlan">＋　保存方案</button></div></div>
 <div class="layout"><aside><div class="row"><h2>推演参数</h2><button id="reset">↺ 重置</button></div><div id="controls"></div></aside>
 <section><div id="summary"></div>
-<article><div class="row"><h2>资产增长路径</h2><div id="zoom"><button>前 10 年</button><button>前 20 年</button><button class="active">全部</button></div></div><div id="wealth"></div><div id="goals"></div></article>
+<article><div class="row"><h2>资产增长路径</h2><div id="zoom"><button>前 10 年</button><button>前 20 年</button><button class="active">全部</button></div></div><div id="wealth"></div><div id="coverage"></div><div id="goals"></div></article>
 <article hidden id="riskSummary"><div class="row"><h2>冲击后账户</h2><a href="#risk">查看冲击 ↗</a></div><div id="accounts"></div><div id="detailsRisk"></div></article><div class="pair"><article><h2>月度收支</h2><div id="income"></div></article><article><h2>投资构成</h2><div id="parts"></div></article></div>
 <article><div class="row"><h2>逐年明细</h2><button id="csv">↓ 导出 CSV</button></div><div class="scroll" id="table"></div></article>
-<p>金额以人民币计。整岁资产按当月月初统计，月薪、开支与投入为当月计划。固定回报情景仅供推演。</p></section></div></div>
+<p>金额以人民币计。整岁资产按当月月初统计，月薪、开支与投入为当月计划。参数及历史拼接情景仅供推演。</p></section></div></div>
 <div id="risk" hidden></div><div id="research" hidden></div></main><dialog><button id="close">关闭</button><div id="modal"></div></dialog>
-<script src="config.js"></script><script src="shocks.js"></script><script src="engine.js"></script><script src="research.js"></script><script src="charts.js"></script><script src="risk-ui.js"></script><script src="app.js"></script></html>
+<script src="config.js"></script><script src="shocks.js"></script><script src="history-data.js"></script><script src="timeline.js"></script><script src="engine.js"></script><script src="research.js"></script><script src="charts.js"></script><script src="risk-ui.js"></script><script src="editor.js"></script><script src="app.js"></script></html>

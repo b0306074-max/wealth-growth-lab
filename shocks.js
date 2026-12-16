@@ -26,19 +26,20 @@ function scheduleEvents(p){
   }).filter(e=>e.begin>=0&&e.begin<(p.end-p.age)*12)
 }
 // Exogenous market factors. A historical adapter may replace the two monthly gross factors.
-function marketFactors(p,events,m,history){
+function marketFactors(p,events,m,history,observed){
   let rates=[p.ndx,p.sp],multipliers=[1,1],pause=false
   for(const e of events){
     if(e.kind!==1)continue
     if(e.policy==='pause')pause=true
     if(['bear','flat','lower','recover'].includes(e.type)){
+      observed=null
       rates=e.type==='flat'?[0,0]:[e.n,e.s]
     }else if(e.begin===m){
       multipliers[0]*=1+e.n/100
       multipliers[1]*=1+e.s/100
     }
   }
-  const gross=history?history(m,rates):rates.map(x=>(1+x/100)**(1/12))
+  const gross=observed??(history?history(m,rates):rates.map(x=>(1+x/100)**(1/12)))
   return {pause,factors:gross.map((x,i)=>x*multipliers[i])}
 }
 if(typeof module!=='undefined')module.exports={scheduleEvents,marketFactors,cleanEvent,types}
