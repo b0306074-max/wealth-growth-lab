@@ -1,15 +1,18 @@
 const colors=['#275fff','#08a990','#eea032']
-const fmt=(v,d=0)=>v.toLocaleString('zh-CN',{maximumFractionDigits:d,minimumFractionDigits:d})
+const formats=[0,1,2].map(d=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:d,minimumFractionDigits:d}))
+const fmt=(v,d=0)=>formats[d].format(v)
 const money=v=>Math.abs(v)>=1e8?fmt(v/1e8,2)+' 亿':Math.abs(v)>=1e4?fmt(v/1e4,2)+' 万':fmt(v)+' 元'
 function chart(node,data,lines,large=false){
-  node.innerHTML='<div class="legend">'+lines.map(([,label],i)=>'<span style="--c:'+colors[i]+'">'+label+'</span>').join('')+'</div><canvas tabindex="0" aria-label="左右键查看各年龄数据"></canvas><output hidden></output>'
+  if(!node.firstChild) node.innerHTML='<div class="legend">'+lines.map(([,label],i)=>'<span style="--c:'+colors[i]+'">'+label+'</span>').join('')+'</div><canvas tabindex="0" aria-label="左右键查看各年龄数据"></canvas><output hidden></output>'
   const canvas=node.querySelector('canvas'), tip=node.querySelector('output')
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w)return
   const ctx=canvas.getContext('2d'),scale=devicePixelRatio
-  canvas.width=w*scale
-  canvas.height=h*scale
-  ctx.scale(scale,scale)
+  tip.hidden=true
+  if(canvas.width!==Math.round(w*scale))canvas.width=Math.round(w*scale)
+  if(canvas.height!==Math.round(h*scale))canvas.height=Math.round(h*scale)
+  ctx.setTransform(scale,0,0,scale,0,0)
+  ctx.lineWidth=1
   const values=data.flatMap(row=>lines.map(([key])=>row[key]))
   const min=Math.min(0,...values),max=Math.max(1,...values)
   const raw=(max-min)/(large?5:4),unit=10**Math.floor(Math.log10(raw))
@@ -18,6 +21,7 @@ function chart(node,data,lines,large=false){
   const x=i=>54+i*(w-76)/(data.length-1),y=v=>14+(hi-v/step)*(h-48)/(hi-lo)
   let current=data.length-1
   function draw(index){
+    ctx.lineWidth=1
     ctx.clearRect(0,0,w,h)
     ctx.font='12px Arial'
     ctx.fillStyle='#72829a'
@@ -54,6 +58,7 @@ function chart(node,data,lines,large=false){
     })
   }
   function show(i){
+    if(!tip.hidden&&current===i)return
     current=Math.max(0,Math.min(data.length-1,i))
     draw(current)
     const r=data[current]

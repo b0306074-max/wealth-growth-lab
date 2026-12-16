@@ -11,10 +11,13 @@ function sync(skip){
   $('link').checked=state.link
   if(state.link) state.living=state.cpi
   for(const [k] of inputs){
+    const key=skip?.dataset.k
+    if(key && k!==key && !(key==='age'&&k==='end') &&
+      !(key==='cpi'&&k==='living') && !(['mix','other'].includes(key)&&['mix','other'].includes(k)))continue
     const a=$(k),b=$('r'+k)
     if(k==='end')a.min=b.min=state.age+1
     if(a!==skip)a.value=state[k]
-    b.value=state[k]
+    if(b!==skip)b.value=state[k]
     a.disabled=b.disabled=k==='living'&&state.link
     b.style.setProperty('--fill',(b.value-b.min)/(b.max-b.min)*100+'%')
   }
@@ -27,7 +30,9 @@ $('controls').oninput=({target:a})=>{
     if(k==='mix'||k==='other')state[k==='mix'?'other':'mix']=+(100-state[k]).toFixed(2)
     state.end=Math.max(state.age+1,state.end)
   }else return
-  sync(a);render()
+  sync(a)
+  if(a.type!=='range')return render(true)
+  if(!frame)frame=requestAnimationFrame(()=>render(true))
 }
 $('controls').onfocusout=()=>sync()
 function graphs(){
@@ -36,7 +41,11 @@ function graphs(){
   chart($('income'),rows,lineSet('salary buy expense'))
   chart($('parts'),rows,lineSet('profit paid'))
 }
-function render(){
+let frame=0,tableTimer
+function render(dragging=false){
+  cancelAnimationFrame(frame)
+  frame=0
+  clearTimeout(tableTimer)
   result=simulate(state)
   const {last:r,hits,rows,gap}=result
   $('summary').innerHTML='<div class="metrics">'+[
@@ -46,17 +55,34 @@ function render(){
     ['届时税后月薪','¥'+fmt(r.salary),'实际 ¥'+fmt(r.actual)]
   ].map(([label,v,sub])=>'<div>'+label+'<b>'+v+'</b>'+sub+'</div>').join('')+'</div>'+(gap?'<p class="warn">期间存在资金缺口，按无息负债处理，后续结余优先偿还。</p>':'')
   $('goals').innerHTML=hits.map((h,i)=>'<div><span>'+[100,500,1000][i]+' 万</span><b>'+(h===null?'未达到':Math.floor(h/12)+' 岁'+(h%12?' '+h%12+' 个月':''))+'</b></div>').join('')
-  $('table').innerHTML='<table><thead><tr>'+Object.values(columns).map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+Object.keys(columns).map(k=>'<td>'+fmt(row[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
   graphs()
+  if(dragging)tableTimer=setTimeout(updateTable,90)
+  else updateTable()
+}
+function updateTable(){
+  const table=$('table')
+  const keys=Object.keys(columns)
+  if(!table.firstChild)table.innerHTML='<table><thead><tr>'+Object.values(columns).map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody></tbody></table>'
+  const body=table.firstChild.tBodies[0]
+  while(body.rows.length>result.rows.length)body.deleteRow(-1)
+  result.rows.forEach((row,i)=>{
+    const tr=body.rows[i]||body.insertRow()
+    keys.forEach((k,j)=>{
+      const cell=tr.cells[j]||tr.insertCell()
+      const value=fmt(row[k])
+      if(cell.textContent!==value)cell.textContent=value
+    })
+  })
 }
 $('zoom').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
   $('zoom').querySelector('.active').className=''
   b.className='active';limit=[10,20,101][i];graphs()
 })
 $('csv').onclick=()=>{
+  if(frame)render()
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob(['\ufeff'+[Object.values(columns),...result.rows.map(r=>Object.keys(columns).map(k=>+r[k].toFixed(2)))].join('\n')],{type:'text/csv'}))
-  a.download='财富推演.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  a.download='逐年明细.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 const dialog=document.querySelector('dialog')
 $('close').onclick=()=>dialog.close()
