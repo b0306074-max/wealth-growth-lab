@@ -164,6 +164,11 @@ const Life=(()=>{
     }
   }
   function open(node,data){
+    if(!root)for(const file of ['villa.webp','autos.webp','lounge.webp']){
+      const image=new Image()
+      image.fetchPriority=file==='villa.webp'?'high':'low'
+      image.src=file
+    }
     root=node;rows=data;account=read();root.onclick=click;draw();save()
   }
   const project=({lng,lat})=>[lng/360+.5,.5-Math.asinh(Math.tan(lat*Math.PI/180))/(2*Math.PI)]
