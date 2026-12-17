@@ -165,8 +165,11 @@ main:has(#life:not([hidden])){max-width:none;padding:0}
 #atlas,.estateStage{height:calc(100dvh - 70px);min-height:580px;position:relative;overflow:hidden;isolation:isolate}
 #atlas{background:#cce4ee;touch-action:none;user-select:none;cursor:grab}
 #atlas:active{cursor:grabbing}
-#geo{pointer-events:none;position:absolute;inset:0}
-#geo span{position:absolute;transform:translate(-50%,-50%);letter-spacing:.32em;color:#708b8c;white-space:nowrap;font-size:13px}
+#geo{position:absolute;inset:0;background:#cce4ee;font:inherit;isolation:isolate;z-index:0}
+#geo .regionName{color:#708b8c;letter-spacing:.32em;white-space:nowrap;text-align:center;font-size:13px}
+#geo .priceMarker{overflow:visible}
+#geo .leaflet-tile-pane{pointer-events:none}
+#geo .leaflet-tile:not(.leaflet-tile-loaded){visibility:hidden}
 #life #atlas .pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap;z-index:2;padding:7px 14px;border-radius:22px;font-weight:bold;box-shadow:0 3px 10px #10243830;font-size:13px}
 #life .pin:not(.on){background:white}
 .pin:after{content:'';position:absolute;top:98%;left:45%;border:5px solid transparent;border-top-color:white}
@@ -174,7 +177,7 @@ main:has(#life:not([hidden])){max-width:none;padding:0}
 #life #atlas .pin:hover{transform:translate(-50%,-108%);z-index:4}
 .atlasTools{right:var(--gap);bottom:42px;display:grid;padding:4px}
 #life .atlasTools button{width:42px;height:42px;padding:0;font-size:21px}
-.credit{position:absolute;bottom:0;right:0;font-size:11px;background:#ffffffdb;padding:3px 8px}
+.credit{position:absolute;z-index:1;bottom:0;right:0;font-size:11px;background:#ffffffdb;padding:3px 8px}
 .finder,.place{left:var(--gap);padding:0 17px}
 .finder{width:clamp(225px,23vw,324px)}
 .finder label,.place{display:flex;align-items:center;gap:12px;min-height:52px}

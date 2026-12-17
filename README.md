@@ -82,3 +82,9 @@ timeline.js 提供轨道注册、区间验证、逐月映射与统计接口。�
 life.js 管理目录、地图及独立账户 lab.leisure.v1，scene.js 绘制住宅和车辆。land.js 使用 [Natural Earth 110m land](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) 公有领域海岸轮廓。放大至第 5 级起按视口联网请求 [OpenStreetMap](https://www.openstreetmap.org/copyright) 地图瓦片，服务可见地图区域，不发送账户和推演参数。离线仍可浏览轮廓与模拟房源。
 
 休闲界面在地图上方提供房源搜索和个人资产入口。庭院与室内在窄屏可左右滑动。住宅、客厅与六款虚构车型使用本项目生成的 WebP 示意图。scene.js 按拥有清单合成庭院并按颜色蒙版替换沙发布料。构建时须将三张图片与 HTML 一并发布。世界概览使用 Natural Earth 1:110m Admin 0 Countries 简化轮廓。
+
+## 地图渲染与验证
+
+Leaflet 1.9.4 随仓库分发，许可见 leaflet-LICENSE.txt。atlas.js 通过 GridLayer 分块绘制本地 Natural Earth 轮廓，街道层在瓦片级别 5 起根据当前视野请求 OpenStreetMap。源站的[瓦片政策](https://operations.osmfoundation.org/policies/tiles/)适用。浏览器负责 HTTP 缓存，不预取周边或批量下载。会话中最多复用 144 个已展示后移出的图片节点，超过两分钟不再取用。此上限不包括 Leaflet 视口内与邻近保留的瓦片。
+
+验证时在 Chrome 1100 × 730 视口搜索杭州、连续滚轮放大六次、快速往返拖动三次、搜索巴黎再返回杭州。用固定 350 ms 的测试瓦片隔离网络波动，统计新图片加载次数和 requestAnimationFrame 帧间隔。另开独立浏览器上下文，以真实瓦片测量杭州视图从搜索到首块、全部可见瓦片的时间。测试数据受设备、网络和动画时序影响。全球视图、点选房源、资产变化、缩放中切页和移动端另行验证。

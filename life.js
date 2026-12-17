@@ -15,7 +15,7 @@ const Life=(()=>{
   const categories={cars,furniture:[],appliances:[],decor:[]}
   const goods=[...homes,...Object.values(categories).flat()], fabrics=[['海湾蓝','#38728d'],['焦糖棕','#bd7348'],['鼠尾草绿','#779777']]
   const key='lab.leisure.v1',money=n=>'¥'+n.toLocaleString('zh-CN')
-  let root,params,path,baseline,account,page='map',focus=homes[0],zoom=2,cx=.52,cy=.45,observer
+  let root,params,path,baseline,account,page='map',focus=homes[0],atlas,lastView
   const el=id=>root.querySelector('#'+id)
   const labels=['普通储蓄','纳指 100','标普 500']
   const date=t=>Math.floor(t/12)+'岁'+(t%12?t%12+'个月':'')
@@ -188,7 +188,7 @@ const Life=(()=>{
     `<button data-go="shop">停车场　${fleet.length} / 6　＋</button>`}
     <button class="dark" data-go="${inside?'yard':'room'}">${inside?'返回庭院':'进入室内'} →</button></div>`
   }
-  function close(){observer?.disconnect();observer=null;root?.querySelector('dialog')?.close()}
+  function close(){if(atlas){lastView=atlas.close();atlas=null}root?.querySelector('dialog')?.close()}
   function draw(){
     close()
     root.className='mode-'+page
@@ -222,7 +222,7 @@ const Life=(()=>{
           const template=document.createElement('template')
           template.innerHTML=world()
           root.querySelector('.listing').replaceWith(template.content.querySelector('.listing'))
-          root.querySelectorAll('.pin').forEach((pin,i)=>pin.textContent=homes[i].city+' '+(owned(homes[i])?'✓':homes[i].price/10000+'万'))
+          atlas.refresh()
         }
       }
       save()
@@ -230,7 +230,7 @@ const Life=(()=>{
     if(el('property'))el('property').onchange=e=>{focus=homes.find(h=>h.id===e.target.value);draw();save()}
     balance()
     if(page==='map'){
-      map()
+      atlas=HomeAtlas.mount(el('geo'),homes,focus,owned,lastView)
       const input=el('lookup')
       input.oninput=()=>{
         const hits=homes.filter(h=>(h.city+h.name).includes(input.value.trim()))
@@ -271,17 +271,17 @@ const Life=(()=>{
     if('z'in d)return
     if(d.step){
       focus=homes[(homes.indexOf(focus)+homes.length+Number(d.step))%homes.length]
-      if(zoom>2)[cx,cy]=project(focus)
+      return selectCity(false)
     }
     else if(d.go){page=d.go;window.scrollTo(0,0)}
     else if(d.city||d.house){
       focus=g
       if(d.house)page='yard'
-      if(d.city){[cx,cy]=project(g);zoom=11}
+      if(d.city)return selectCity(true)
     }
     else if('reset'in d){
       if(!confirm('清空休闲账户内全部房产、车辆与配色？主页推演不受影响。'))return
-      account=fresh();replay();page='map';focus=homes[0];resetMap()
+      account=fresh();replay();page='map';focus=homes[0];lastView=null
     }else if(d.buy||d.sell)return checkout(g,!!d.sell)
     else if(d.fabric!==undefined)account.fabric=+d.fabric
     else return
@@ -295,102 +295,15 @@ const Life=(()=>{
     }
     root=node;params=data;baseline=Spending.replay(params,[]).months;account=read();replay();root.onclick=click;draw();save()
   }
-  const project=({lng,lat})=>[lng/360+.5,.5-Math.asinh(Math.tan(lat*Math.PI/180))/(2*Math.PI)]
-  function resetMap(){cx=.52;cy=.45;zoom=2}
-
-  function map(){
-    const box=el('atlas'),geo=el('geo'),tiles=new Map(),pins=[]
-    const size=()=>zoom===2?Math.min(box.clientWidth,box.clientHeight*2.25,1960):256*2**zoom
-    geo.innerHTML='<svg viewBox="0 0 3600 3600"><path fill="#eff1e7" fill-rule="evenodd" stroke="#c1d1c6" stroke-width="1.7" d="'+landPath+'"/></svg>'
-    const land=geo.firstChild
-    const labels=[['北美洲',-105,58],['南美洲',-56,-17],['欧洲',27,56],['亚洲',85,49],['非洲',17,8],['大洋洲',130,-23],['太平洋',-145,12],['印度洋',76,-19],['大西洋',-33,23]].map(([name,lng,lat])=>{
-      const tag=document.createElement('span');tag.textContent=name;geo.append(tag)
-      return [tag,...project({lng,lat})]
-    })
-    homes.forEach(g=>{
-      const pin=document.createElement('button')
-      pin.className='pin'+(g===focus?' on':'')
-      pin.dataset.city=g.id
-      pin.textContent=g.city+' '+(owned(g)?'✓':g.price/10000+'万')
-      geo.append(pin);pins.push(pin)
-    })
-    function paint(){
-      const w=box.clientWidth,h=box.clientHeight,s=size()
-      cx=Math.max(0,Math.min(1,cx));cy=Math.max(.04,Math.min(.96,cy))
-      const ox=Math.round(w/2-cx*s),oy=Math.round(h/2-cy*s)
-      geo.style.transform='translate('+ox+'px,'+oy+'px)'
-      land.style.cssText='position:absolute;width:'+s+'px;height:'+s+'px;max-width:none'
-      for(const [tag,x,y] of labels){tag.hidden=zoom>=5||s<760;tag.style.left=x*s+'px';tag.style.top=y*s+'px'}
-      pins.forEach((pin,i)=>{
-        const [x,y]=project(homes[i])
-        pin.style.left=x*s+'px';pin.style.top=y*s+'px'
-        pin.style.marginTop=i===1&&s<1800?'-41px':i===3&&s<400?'18px':'0'
-      })
-      const keep=new Set(),limit=2**zoom
-      if(zoom>=5)for(let x=Math.max(0,Math.floor(-ox/256));x<Math.min(limit,(w-ox)/256);x++)
-        for(let y=Math.max(0,Math.floor(-oy/256));y<Math.min(limit,(h-oy)/256);y++){
-          const key=[zoom,x,y].join('/')
-          keep.add(key)
-          if(tiles.has(key))continue
-          const img=new Image()
-          img.style.cssText='position:absolute;left:'+256*x+'px;top:'+256*y+'px;display:none'
-          img.onload=()=>img.style.display='block'
-          img.onerror=()=>{if(img.isConnected)el('tiles').textContent='街道图未加载 · '}
-          img.src='https://tile.openstreetmap.org/'+key+'.png'
-          tiles.set(key,img);geo.append(img)
-        }
-      for(const [k,img] of tiles)if(!keep.has(k)){img.remove();tiles.delete(k)}
-      if(zoom<5)el('tiles').textContent=''
-    }
-    function scale(delta,x=0,y=0){
-      const old=size()
-      if(!delta)resetMap()
-      else{
-        zoom=Math.max(2,Math.min(17,zoom+delta))
-        cx+=x*(1/old-1/size());cy+=y*(1/old-1/size())
-        if(zoom===2)resetMap()
-      }
-      paint()
-    }
-    box.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>scale(+b.dataset.z))
-    let lastWheel=-Infinity
-    box.onwheel=e=>{
-      e.preventDefault()
-      if(e.timeStamp-lastWheel<140)return
-      lastWheel=e.timeStamp
-      const r=box.getBoundingClientRect()
-      scale(-Math.sign(e.deltaY),e.clientX-r.x-r.width/2,e.clientY-r.y-r.height/2)
-    }
-    box.onkeydown=e=>{
-      if(e.key==='+'||e.key==='-')scale(e.key==='+'?1:-1)
-      if(e.key.startsWith('Arrow')){
-        e.preventDefault()
-        cx+=((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*70/size()
-        cy+=((e.key==='ArrowDown')-(e.key==='ArrowUp'))*70/size()
-        paint()
-      }
-    }
-    const pts=new Map()
-    let dist=0
-    const span=()=>{const [a,b]=pts.values();return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
-    box.onpointerdown=e=>{
-      if(e.target.closest('button,a'))return
-      box.setPointerCapture(e.pointerId);pts.set(e.pointerId,e)
-      if(pts.size===2)dist=span()
-    }
-    box.onpointermove=e=>{
-      const p=pts.get(e.pointerId)
-      if(!p)return
-      pts.set(e.pointerId,e)
-      if(pts.size===2){
-        const ratio=span()/dist
-        if(ratio>1.42||ratio<.7){scale(ratio>1?1:-1);dist=span()}
-      }else{
-        cx-=(e.clientX-p.clientX)/size();cy-=(e.clientY-p.clientY)/size();paint()
-      }
-    }
-    box.onlostpointercapture=e=>pts.delete(e.pointerId)
-    observer=new ResizeObserver(paint);observer.observe(box);paint()
+  function selectCity(locate){
+    const input=el('lookup')
+    input.value=''
+    input.oninput()
+    input.blur()
+    const temp=document.createElement('template')
+    temp.innerHTML=world()
+    root.querySelector('.listing').replaceWith(temp.content.querySelector('.listing'))
+    atlas.select(focus,locate)
   }
   return {open,close}
 })()
