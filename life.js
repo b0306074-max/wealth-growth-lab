@@ -15,37 +15,143 @@ const Life=(()=>{
   const categories={cars,furniture:[],appliances:[],decor:[]}
   const goods=[...homes,...Object.values(categories).flat()], fabrics=[['海湾蓝','#38728d'],['焦糖棕','#bd7348'],['鼠尾草绿','#779777']]
   const key='lab.leisure.v1',money=n=>'¥'+n.toLocaleString('zh-CN')
-  let root,rows,account,page='map',focus=homes[0],zoom=2,cx=.52,cy=.45,observer
+  let root,params,path,baseline,account,page='map',focus=homes[0],zoom=2,cx=.52,cy=.45,observer
   const el=id=>root.querySelector('#'+id)
-  const owned=g=>account.ids.includes(g.id)
-  const value=()=>goods.filter(owned).reduce((n,g)=>n+g.price,0)
-  const budget=()=>Math.floor(rows.find(r=>r.age===account.age).real)
-  const fresh=()=>({age:rows.at(-1).age,ids:[],fabric:0})
+  const labels=['普通储蓄','纳指 100','标普 500']
+  const date=t=>Math.floor(t/12)+'岁'+(t%12?t%12+'个月':'')
+  const first=()=>params.age*12,last=()=>params.end*12
+  const item=id=>goods.find(g=>g.id===id)
+  const current=()=>path.months.get(account.t)
+  const owned=g=>current().owned.has(g.id)
+  const fresh=()=>({t:last(),orders:[],fabric:0})
+  const amount=n=>'¥'+n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
+  const line=(name,n)=>`<div class="line"><span>${name}</span><b>${amount(n)}</b></div>`
   function read(){
     let a
     try{a=JSON.parse(localStorage.getItem(key))}catch{}
-    if(!a||!Array.isArray(a.ids))return fresh()
-    return {age:rows.some(r=>r.age===a.age)?a.age:rows.at(-1).age,ids:goods.filter(g=>a.ids.includes(g.id)).map(g=>g.id),fabric:fabrics[a.fabric]?a.fabric:0}
+    if(!a)return fresh()
+    const t=Number.isInteger(a.t)?a.t:a.age*12
+    const orders=Array.isArray(a.orders)?a.orders.filter(o=>o&&item(o.item)&&Number.isInteger(o.t)&&Number.isSafeInteger(o.id)&&o.price===item(o.item).price):
+      goods.filter(g=>Array.isArray(a.ids)&&a.ids.includes(g.id)).map((g,i)=>({t,item:g.id,id:i+1,legacy:true,price:g.price}))
+    return {t:t>=first()&&t<=last()?t:last(),orders,fabric:fabrics[a.fabric]?a.fabric:0}
+  }
+  function replay(){path=Spending.replay(params,account.orders)}
+  function balance(){
+    const s=current(),available=Spending.sum(s.free)/100
+    const realty=homes.filter(owned).reduce((v,g)=>v+g.price,0)
+    const invalid=[...path.report.values()].filter(x=>x.error).length
+    el('monthLabel').textContent=el('years').textContent=date(account.t)
+    el('left').textContent=(invalid?'⚠ ':'')+money(Math.floor(available))
+    el('assets').innerHTML=`
+      ${line('可动用金融资产',available)}
+      ${labels.map((n,i)=>line(n,s.balances[i])).join('')}
+      ${s.debt?line('未偿债务',s.debt):''}
+      ${line('房产',realty)}${line('车辆与其他实物',s.physical-realty)}
+      ${line('总净资产',s.net)}${line('消费机会成本',baseline.get(account.t).net-s.net)}
+      <button data-log class="dark">交易记录 · ${account.orders.length}${invalid?'　⚠ '+invalid+' 笔未执行':''}</button>
+      ${invalid?'<p class="issue">存在资金不足、时间越界或持有冲突，未执行记录不计入资产。</p>':''}
+      <div class="holdings">${goods.filter(owned).map(g=>`<button data-car="${g.id}">${g.name}<span>查看 / 出售 →</span></button>`).join('')}</div>`
+  }
+  function log(){
+    const panel=el('inspect')
+    panel.innerHTML='<div class="line"><h2>交易记录</h2><button data-dismiss>×</button></div><p>按月初执行，同月按创建顺序。修改或删除会重算后续交易。</p>'+
+      ([...account.orders].sort((a,b)=>a.t-b.t).map(tx=>{
+        const error=path.report.get(tx.id).error
+        return `<div class="entry"><b>${date(tx.t)} · ${tx.sale?'出售':'购买'} ${item(tx.item).name}</b>
+          <p>${amount(tx.price)}${tx.legacy?' · 旧清单按原查看年龄迁移':''}</p>
+          <small>${tx.sale?'转入普通储蓄':labels.map((n,i)=>tx.pay?.[i]?n+' '+amount(tx.pay[i]/100):'').filter(Boolean).join(' · ')}</small>
+          ${error?'<p class="issue">未执行 · '+error+'</p>':''}
+          <div><button data-edit="${tx.id}">修改</button><button data-remove="${tx.id}">删除</button></div></div>`
+      }).join('')||'暂无交易')
+    if(!panel.open)panel.showModal()
+  }
+  function checkout(g,sale,old){
+    const panel=el('inspect'),price=g.price*100
+    const order=old?{...old,t:clamp(old.t,first(),last())}:
+      {t:account.t,item:g.id,id:1+Math.max(0,...account.orders.map(o=>o.id)),price:g.price,sale,source:current().owned.get(g.id)?.id}
+    const list=()=>old?account.orders.map(o=>o===old?order:o):[...account.orders,order]
+    panel.innerHTML=`<div class="line"><h2>${sale?'确认出售':'组合支付'}</h2><button data-dismiss>×</button></div>
+      <div class="line"><span>${g.name}</span><b>${amount(g.price)}</b></div>
+      <p>起点购买力 · 月初交易${sale?' · 按起点原价转入储蓄':''}</p>
+      <div class="line"><label for="when" id="stamp"></label><button id="atNow">当前月份</button></div>
+      <input type="range" id="when" min="${first()}" max="${last()}" value="${order.t}">
+      <div id="sources"></div><p id="check" role="status"></p>
+      <div class="line">${sale?'':('<button id="autoPay">储蓄优先</button>')}<button class="dark" id="submitOrder">${old?'保存修改':sale?'确认出售':'确认支付'}</button></div>`
+    let limits,parts
+    function update(skip){
+      const left=price-Spending.sum(parts)
+      const warn=parts.some((n,i)=>!Number.isSafeInteger(n)||n<0||n>limits[i])
+      parts.forEach((n,i)=>{
+        if(skip!==i)el('pay'+i).value=(n/100).toFixed(2)
+        el('part'+i).value=n
+        el('remain'+i).textContent=(100*n/price).toFixed(1)+'% · 余 '+amount((limits[i]-n)/100)
+      })
+      order.pay=parts.slice()
+      el('check').textContent=Spending.sum(limits)<price?'可用余额不足，还差 '+amount((price-Spending.sum(limits))/100):warn?'超出可用余额，冻结持仓不可支付':left?(left>0?'待分配 ':'超出 ')+amount(Math.abs(left)/100):'支付后可用 '+amount((Spending.sum(limits)-price)/100)
+      el('submitOrder').disabled=warn||left!==0||Spending.sum(limits)<price
+    }
+    function auto(){
+      parts=Spending.split(price,limits)
+      update()
+    }
+    function position(){
+      order.t=+el('when').value
+      el('stamp').textContent=date(order.t)
+      const trial=Spending.replay(params,list()).report.get(order.id)
+      limits=trial.before
+      if(sale){
+        el('check').textContent=trial.error||'储蓄可用余额增加 '+amount(g.price)+'，如有缺口将优先抵扣'
+        el('submitOrder').disabled=!!trial.error
+        return
+      }
+      el('sources').innerHTML=labels.map((n,i)=>`<div class="entry"><div class="line"><label for="pay${i}">${n}<small>可用 ${amount(limits[i]/100)}</small></label>
+        <input aria-label="${n}支付金额" type="number" id="pay${i}" min="0" step="0.01" max="${limits[i]/100}"></div>
+        <input aria-label="${n}支付占比" type="range" min="0" max="${price}" id="part${i}"><small id="remain${i}"></small></div>`).join('')
+      labels.forEach((_,i)=>{
+        el('pay'+i).oninput=e=>{
+          const v=e.target
+          parts[i]=v.validity.stepMismatch||v.validity.badInput?-1:Math.round(+v.value*100)
+          update(i)
+        }
+        el('part'+i).oninput=e=>{
+          parts[i]=Math.min(limits[i],+e.target.value)
+          let rest=price-parts[i]
+          for(const j of [0,1,2])if(j!==i){
+            parts[j]=Math.min(rest,limits[j]);rest-=parts[j]
+          }
+          update()
+        }
+      })
+      if(old&&Array.isArray(old.pay)){parts=old.pay.slice();update()}else auto()
+      el('autoPay').onclick=auto
+    }
+    el('when').onchange=position
+    el('when').oninput=e=>{el('stamp').textContent=date(+e.target.value);el('submitOrder').disabled=true}
+    el('atNow').onclick=()=>{el('when').value=account.t;position()}
+    el('submitOrder').onclick=()=>{
+      const trial=Spending.replay(params,list())
+      const error=trial.report.get(order.id).error
+      if(error){el('check').textContent=error;return}
+      const lost=account.orders.filter(x=>!path.report.get(x.id).error&&trial.report.get(x.id).error)
+      if(lost.length&&!confirm('这会让后续 '+lost.length+' 笔交易失效，仍要继续？'))return
+      account.orders=list();account.t=order.t;path=trial
+      if(g.city&&!sale){focus=g;page='yard';window.scrollTo(0,0)}
+      draw();save()
+      const msg=document.createElement('div')
+      msg.className='receipt float';msg.role='status'
+      msg.innerHTML=g.name+(old?' 已修改':sale?' 已出售':g.city?' 已入住':' 已停入庭院 <button data-go="yard">去查看 →</button>')
+      root.append(msg);setTimeout(()=>msg.remove(),3000)
+    }
+    position()
+    if(!panel.open)panel.showModal()
   }
   function save(){
     try{localStorage.setItem(key,JSON.stringify(account));el('saved').textContent='已自动保存'}
     catch{el('saved').textContent='本次未能保存'}
   }
   function action(g){
-    return owned(g)?g.city?'<button data-go="yard">进入住宅 →</button>':'<button data-sell="'+g.id+'">原价出售</button>':
+    return owned(g)?(g.city?'<button data-go="yard">住宅</button>':'')+'<button data-sell="'+g.id+'">出售</button>':
       '<button class="blue" data-buy="'+g.id+'">模拟购买</button>'
-  }
-  function balance(){
-    const b=budget(),v=value()
-    el('years').textContent=account.age+' 岁'
-    el('worth').textContent=money(b)
-    el('spent').textContent=money(v)
-    el('left').textContent=b<v?'差额 '+money(v-b):money(b-v)
-    el('left').style.color=b<v?'#b64332':'#15816f'
-    root.querySelectorAll('[data-buy]').forEach(btn=>{
-      btn.disabled=goods.find(g=>g.id===btn.dataset.buy).price>b-v
-      btn.textContent=btn.disabled?'预算不足':'模拟购买'
-    })
   }
   const icons={
     map:'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6 3V6',
@@ -89,16 +195,38 @@ const Life=(()=>{
     root.innerHTML=`<div class="lifeBar float">${[['map','地图找房'],['yard','我的住宅'],['shop','购物商城']].map(([k,n])=>`<button class="${page===k||page==='room'&&k==='yard'?'dark':''}" data-go="${k}">${icon(k)}${n}</button>`).join('')}</div>
     <button class="funds float" data-wallet aria-label="个人资产">${icon('wallet')}<b id="years"></b><b id="left"></b>⌄</button>
     <div class="wallet float" hidden><div class="line"><h2>个人资产</h2><button data-wallet>×</button></div>
-    <label>推演年龄<input aria-label="休闲年龄" type="range" id="lifeAge" min="${rows[0].age}" max="${rows.at(-1).age}" value="${account.age}"></label>
-    <div class="line">实际购买力<b id="worth"></b></div><div class="line">已购资产<b id="spent"></b></div>
-    <div class="holdings">${goods.filter(owned).map(g=>`<button ${g.city?'data-house':'data-car'}="${g.id}">${g.name}<span>${money(g.price)}</span></button>`).join('')}</div>
-    <p>可用资金为所选年龄的实际购买力减去已购资产。切换年龄和方案保留物品，差额期间暂停购买。消费不改变推演。</p>
+    <label>查看月份 · <span id="monthLabel"></span><input aria-label="休闲年龄" type="range" id="lifeAge" min="${first()}" max="${last()}" value="${account.t}"></label>
+    <div id="assets"></div>
+    <p>按起点购买力展示，冻结部分不可用。机会成本为原路径与当前总净资产的差额。实物按购买力原价计。</p>
     <div class="line"><small id="saved"></small><button data-reset>重置休闲账户</button></div></div>
     ${page==='map'?world():page==='shop'?shop():house()}<dialog id="inspect"></dialog>`
     const stage=root.querySelector('.estateStage')
     if(stage)stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2
-    el('lifeAge').oninput=e=>{account.age=+e.target.value;balance()}
-    el('lifeAge').onchange=save
+    let visible=[...current().owned.keys()].join()
+    el('lifeAge').oninput=e=>{
+      account.t=+e.target.value
+      balance()
+      const next=[...current().owned.keys()].join()
+      if(visible!==next){
+        visible=next
+        if(page==='shop')root.querySelector('.showroom').outerHTML=shop()
+        if(page==='yard'||page==='room'){
+          root.querySelector('.place').remove()
+          root.querySelector('.dock').remove()
+          root.querySelector('.estateStage').outerHTML=house()
+          const stage=root.querySelector('.estateStage')
+          stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2
+          if(el('property'))el('property').onchange=e=>{focus=homes.find(h=>h.id===e.target.value);draw();save()}
+        }
+        if(page==='map'){
+          const template=document.createElement('template')
+          template.innerHTML=world()
+          root.querySelector('.listing').replaceWith(template.content.querySelector('.listing'))
+          root.querySelectorAll('.pin').forEach((pin,i)=>pin.textContent=homes[i].city+' '+(owned(homes[i])?'✓':homes[i].price/10000+'万'))
+        }
+      }
+      save()
+    }
     if(el('property'))el('property').onchange=e=>{focus=homes.find(h=>h.id===e.target.value);draw();save()}
     balance()
     if(page==='map'){
@@ -129,6 +257,14 @@ const Life=(()=>{
     if(!e.target.closest('.wallet,.funds'))wallet.hidden=true
     if(!btn)return
     const d=btn.dataset,g=goods.find(g=>g.id===(d.city||d.house||d.buy||d.sell||d.car))
+    if('log'in d)return log()
+    if(d.edit||d.remove){
+      const tx=account.orders.find(o=>o.id===Number(d.edit||d.remove))
+      if(d.edit)return checkout(item(tx.item),tx.sale,tx)
+      if(!confirm('删除该笔交易并重算后续记录？关联出售可能失效。'))return
+      account.orders=account.orders.filter(o=>o!==tx)
+      replay();draw();save();log();return
+    }
     if('wallet'in d){wallet.hidden=!wallet.hidden;return}
     if('dismiss'in d)return el('inspect').close()
     if('preview'in d||d.car)return detail(g||focus)
@@ -145,23 +281,11 @@ const Life=(()=>{
     }
     else if('reset'in d){
       if(!confirm('清空休闲账户内全部房产、车辆与配色？主页推演不受影响。'))return
-      account=fresh();page='map';focus=homes[0];resetMap()
-    }else if(d.buy){
-      if(!g||owned(g)||budget()-value()<g.price||!confirm('模拟购买 '+g.name+'，扣除 '+money(g.price)+'？'))return
-      account.ids.push(g.id)
-      if(g.city){focus=g;page='yard';window.scrollTo(0,0)}
-    }else if(d.sell){
-      if(!g||g.city||!owned(g)||!confirm('出售 '+g.name+'，收回 '+money(g.price)+'？'))return
-      account.ids=account.ids.filter(id=>id!==g.id)
-    }else if(d.fabric!==undefined)account.fabric=+d.fabric
+      account=fresh();replay();page='map';focus=homes[0];resetMap()
+    }else if(d.buy||d.sell)return checkout(g,!!d.sell)
+    else if(d.fabric!==undefined)account.fabric=+d.fabric
     else return
     draw();save()
-    if(d.buy||d.sell){
-      const msg=document.createElement('div')
-      msg.className='receipt float';msg.role='status'
-      msg.innerHTML=g.name+(d.sell?' 已出售':g.city?' 已入住':' 已停入庭院 <button data-go="yard">去查看 →</button>')
-      root.append(msg);setTimeout(()=>msg.remove(),3800)
-    }
   }
   function open(node,data){
     if(!root)for(const file of ['villa.webp','autos.webp','lounge.webp']){
@@ -169,7 +293,7 @@ const Life=(()=>{
       image.fetchPriority=file==='villa.webp'?'high':'low'
       image.src=file
     }
-    root=node;rows=data;account=read();root.onclick=click;draw();save()
+    root=node;params=data;baseline=Spending.replay(params,[]).months;account=read();replay();root.onclick=click;draw();save()
   }
   const project=({lng,lat})=>[lng/360+.5,.5-Math.asinh(Math.tan(lat*Math.PI/180))/(2*Math.PI)]
   function resetMap(){cx=.52;cy=.45;zoom=2}

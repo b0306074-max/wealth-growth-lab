@@ -244,3 +244,48 @@ near(sim({...flat,clips:[clip('market',2024,22,12)],events:[event('fx',{n:-10})]
 near(sim({...flat,clips:[clip('fx',2024,22,12)],events:[crash]}).last.total,6000*historicalGross('fx'))
 near(sim({...flat,fx:12,events:[event('fx',{n:-10})]}).last.total,10000*.9*1.12**(11/12))
 console.log('Age, gross return, fee, deflator, cash flow and overlap checks passed')
+
+{
+  const {replay}=require('./ledger')
+  const p={...base,seed:100000,initial:60,seedMix:50,cost:0,salary:0,deposit:4,ndx:10,sp:6,fee:0,cpi:0}
+  const at=22*12,end=at+12
+  const purchase={item:'car',id:1,t:at,price:30000,pay:[1000000,1000000,1000000]}
+  const sale={item:'car',id:2,t:at+6,price:30000,sale:true,source:1}
+  const normal=replay(p,[]),run=replay(p,[purchase])
+  near(sim(p).last.earned,1600)
+  near(normal.months.get(end).net,sim(p).last.total)
+  near(run.months.get(at).net,100000)
+  near(normal.months.get(end).net-run.months.get(end).net,2000)
+  const both=replay(p,[sale,purchase])
+  assert.ok(both.months.get(at+5).owned.has('car'))
+  assert.ok(!both.months.get(at+6).owned.size)
+  near(both.months.get(end).net-run.months.get(end).net,30000*(Math.sqrt(1.04)-1))
+  assert.ok(replay(p,[sale]).report.get(2).error)
+  const moved=replay(p,[{...purchase,t:at+6}])
+  near(normal.months.get(end).net-moved.months.get(end).net,10000*([1.04,1.10,1.06].reduce((s,x)=>s+Math.sqrt(x),0)-3))
+  const high={...p,cpi:5}
+  const late=replay(high,[{...purchase,t:end}]).months.get(end)
+  near(late.net,sim(high).last.real)
+  near(late.balances[1],33000/1.05-10000)
+  const locked={...p,events:[event('freeze',{percent:75})]}
+  const rejected=replay(locked,[purchase])
+  assert.ok(rejected.report.get(1).error)
+  near(rejected.months.get(end).net,sim(locked).last.real)
+  const twice=replay(locked,[{...purchase,price:7500,pay:[0,750000,0]},
+    {...purchase,item:'other',id:2,price:1,pay:[0,100,0]}])
+  assert.ok(twice.report.get(2).error)
+  near(twice.months.get(at).free[1],0)
+  near(twice.months.get(at).free[2],750000)
+  near(twice.months.get(end).balances[1],22500*1.10)
+  const closed={...p,events:[event('close')]}
+  near(sim(closed).last.cash,104000)
+  near(sim({...p,seed:0,cost:100}).last.cash,-1200)
+  assert.ok(replay({...p,seed:0},[purchase]).report.get(1).error)
+  const long={...p,end:52,clips:[block],events:[event('crash',{age:25})]}
+  const startTrade={...purchase,pay:[0,3000000,0]}
+  const actual=replay(long,[startTrade]).months.get(52*12)
+  near(actual.balances[1],0)
+  near(actual.balances[2],sim(long).last.spValue)
+  near(actual.net,actual.balances[0]+actual.balances[2]+30000)
+  console.log('Savings, monthly settlement, restricted redemption, real net worth and 30-year replay passed')
+}

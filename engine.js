@@ -3,9 +3,11 @@ const shockModel=typeof module!=='undefined'?require('./shocks'):{scheduleEvents
 function coefficient(stages,age){
   return stages.find(s=>s.from<=age && age<=s.to)?.factor ?? 1
 }
-function simulate(p,history){
+function simulate(p,history,book){
   const events=shockModel.scheduleEvents(p)
   const monthly=r=>(1+r/100)**(1/12)
+  const savings=monthly(p.deposit??0)-1
+  let earned=0
   const fee=monthly(-p.fee),inflation=monthly(p.cpi),living=monthly(p.link?p.cpi:p.living)
   const tracks=timelineModel.compile(p)
   const fxDefault=monthly(p.fx||0)
@@ -58,15 +60,45 @@ function simulate(p,history){
     }
     return filled
   }
-  function sell(a,fraction){
-    let proceeds=0
-    for(let i=0;i<2;i++){
-      const v=a.values[i]*fraction
-      drawn[i]+=v;proceeds+=v
-      a.values[i]*=1-fraction
+  // Locked lots must remain invested even if another index is fully redeemed.
+  function liquid(a,c,i){
+    let locked=0
+    for(const e of freezes)if(matches(e,c))locked=Math.max(locked,e.locked[c][i])
+    return Math.max(0,a.values[i]-locked)
+  }
+  function redeem(a,i,v){
+    a.values[i]-=v
+    drawn[i]+=v
+  }
+  function raiseCash(a,c,amount){
+    const free=a.values.map((_,i)=>liquid(a,c,i))
+    const take=Math.min(amount,sum(free))
+    if(take>0)for(let i=0;i<2;i++)redeem(a,i,free[i]*(take/sum(free)))
+    cash+=take
+    return take
+  }
+  function settle(t,prices){
+    // Available amounts in real cents, rounded down only at the payment boundary.
+    const balances=()=>[cash,...sums()].map(x=>x/prices)
+    const available=()=>[cash,...[0,1].map(i=>sum(pockets.map((a,c)=>liquid(a,c,i))))]
+      .map(v=>Math.max(0,Math.floor(v/prices*100+1e-6)))
+    for(const tx of book.byMonth.get(t)||[]){
+      const before=available()
+      const err=book.check(tx,before)
+      if(err)continue
+      if(tx.sale)cash+=tx.price*prices
+      else{
+        cash-=tx.pay[0]/100*prices
+        for(let i=0;i<2;i++){
+          const free=pockets.map((a,c)=>liquid(a,c,i))
+          if(!sum(free))continue
+          const share=Math.min(1,tx.pay[i+1]/100*prices/sum(free))
+          pockets.forEach((a,c)=>redeem(a,i,free[c]*share))
+        }
+        trimPending()
+      }
     }
-    cash+=proceeds
-    return proceeds
+    book.snapshot(t,balances(),available(),loans.reduce((n,l)=>n+l.balance,0)/prices)
   }
   function trimPending(){
     const held=pockets.reduce((v,a)=>v+sum(a.pending),0)
@@ -90,11 +122,12 @@ function simulate(p,history){
       salary=age<p.start?0:Math.min(p.cap||Infinity,wage)
       ratio=Math.min(100,Math.max(0,p.save*coefficient(p.saving,age)))
     }
+    const prices=tracks.cpi.length?deflator:inflation**m
+    if(book)settle(p.age*12+m,prices)
     const [nv,sv]=sums(),fund=nv+sv
     const debt=loans.reduce((v,l)=>v+l.balance,0)
     const total=cash+fund-debt
     ;[1e6,5e6,1e7].forEach((goal,i)=>{if(total>=goal-1e-7)hits[i]??=p.age*12+m})
-    const prices=tracks.cpi.length?deflator:inflation**m
     const basic=p.cost*(p.link?prices:living**m)
     let income=salary,expense=basic,newDebt=0
     for(const e of active){
@@ -111,7 +144,7 @@ function simulate(p,history){
       }else expense+=cost
     }
     const surplus=income-expense
-    const row={age,prices,total,real:total/prices,paid:sum(paid),profit:sum(profit),salary:income,
+    const row={age,earned,prices,total,real:total/prices,paid:sum(paid),profit:sum(profit),salary:income,
       actual:income/prices,expense,cash,fund,drawn:sum(drawn),ndxValue:nv,spValue:sv,
       paidN:paid[0],paidS:paid[1],profitN:profit[0],profitS:profit[1],drawnN:drawn[0],drawnS:drawn[1],ratio,debt}
     if(m%12===0)rows.push(row)
@@ -121,6 +154,9 @@ function simulate(p,history){
       row.buyN=row.buy*p.flowMix/100;row.buyS=row.buy-row.buyN
       break
     }
+    const credited=Math.max(0,cash)*savings
+    cash+=credited
+    earned+=credited
     deflator*=tracks.cpi[m]??inflation
     const {factors,pause,fxShock,marketSkipped,fxSkipped}=shockModel.marketFactors(p,active,m,history,tracks.market[m],tracks.fx[m])
     if(marketSkipped)stats.marketSkipped++
@@ -142,16 +178,13 @@ function simulate(p,history){
     marketPeak=Math.max(marketPeak,index)
     const dd=Math.max(0,1-index/marketPeak)
     stats.marketDD=Math.max(stats.marketDD,dd)
-    const liquid=pockets.map((a,c)=>{
-      let frozen=0,force=0
-      for(const e of active)if(matches(e,c)){
-        if(e.type==='freeze'&&sum(a.values)>0)frozen=Math.min(1,Math.max(frozen,sum(e.locked[c])/sum(a.values)))
-        if(e.type==='force'&&e.begin===m)force=Math.max(force,e.percent/100)
-      }
-      const fraction=Math.min(force,1-frozen)
-      stats.unfilled+=sum(a.values)*(force-fraction)
-      if(fraction)stats.forced+=sell(a,fraction)
-      return fraction===1?0:(1-frozen-fraction)/(1-fraction)
+    const accessible=pockets.map((a,c)=>{
+      const force=active.reduce((n,e)=>e.type==='force'&&matches(e,c)&&e.begin===m?Math.max(n,e.percent/100):n,0)
+      const request=force*sum(a.values)
+      const sold=raiseCash(a,c,request)
+      stats.unfilled+=request-sold
+      stats.forced+=sold
+      return liquid(a,c,0)+liquid(a,c,1)
     })
     let interest=0
     for(const l of loans)if(m<l.end){
@@ -168,11 +201,11 @@ function simulate(p,history){
     }
     if(cash<.005&&stats.empty===null)stats.empty=p.age*12+m+1
     if(cash<0){
-      const available=pockets.map((a,c)=>sum(a.values)*liquid[c])
+      const available=accessible
       const need=Math.min(-cash,sum(available))
       if(need>0){
         const fraction=need/sum(available)
-        pockets.forEach((a,c)=>{stats.liquidated+=sell(a,liquid[c]*fraction)})
+        pockets.forEach((a,c)=>{stats.liquidated+=raiseCash(a,c,available[c]*fraction)})
       }
     }
     if(cash<-.005)gap=true
@@ -195,7 +228,7 @@ function simulate(p,history){
     if(cash<.005&&stats.empty===null)stats.empty=p.age*12+m+1
     if(history?.audit){
       const net=cash+sum(sums())-loans.reduce((v,l)=>v+l.balance,0)
-      history.audit({m,income,expense,fromSalary:row.fromSalary,net,expected:total+surplus-newDebt-interest+sum(profit)-row.profit,cash})
+      history.audit({m,income,expense,fromSalary:row.fromSalary,net,expected:total+credited+surplus-newDebt-interest+sum(profit)-row.profit,cash})
     }
   }
   return {rows,hits,gap,last:rows.at(-1),stats}

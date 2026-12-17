@@ -23,7 +23,7 @@ function scheduleEvents(p){
   return (p.events||[]).filter(e=>e?.enabled).map(raw=>{
     const e=cleanEvent(raw),begin=(e.age-p.age)*12
     return {...e,kind:types[e.type][0],begin,end:e.permanent?Infinity:begin+e.months,used:0}
-  }).filter(e=>e.begin>=0&&e.begin<(p.end-p.age)*12)
+  }).filter(e=>e.begin>=0&&(e.begin<(p.end-p.age)*12||e.type==='freeze'&&e.begin===(p.end-p.age)*12))
 }
 // Exogenous market factors. A historical adapter may replace the two monthly gross factors.
 function marketFactors(p,events,m,history,observed,historicalFX){
