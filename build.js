@@ -5,3 +5,4 @@ html=html.replace(/<script src="([\w.-]+)"><\/script>/g,(_,name)=>'<script>'+fs.
 html=html.replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+fs.readFileSync('style.css','utf8')+'</style>')
 if(html.includes('<script src='))throw Error('Unbundled script')
 fs.writeFileSync('dist/index.html',html)
+for(const file of ['villa.webp','lounge.webp','autos.webp'])fs.copyFileSync(file,'dist/'+file)

@@ -138,53 +138,127 @@ input[type=checkbox]{accent-color:#255ce7;vertical-align:middle}
 #timeline #scale{background-color:#e2e9f5;background:linear-gradient(to right,#3268fa var(--fill),#dbe4f1 var(--fill)) center/100% 4px no-repeat}
 #timeline .workbench{align-items:start}
 /* Leisure */
-.lifeBar{margin-top:21px}
-#life .row,.choices{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
-#life .on{background:#235ae7;color:white;border-color:#235ae7}
-#life button:disabled{color:#748098;background:#edf1f7;border-color:transparent;cursor:not-allowed}
-.wallet{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:24px;color:#728199;font-size:13px}
-.wallet b,#life .row b{display:block;font-size:clamp(16px,1.6vw,24px);color:#162e54}
-#lifeAge{appearance:auto;accent-color:#245cf4;background:none;height:18px;margin:4px 0}
-.housing{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px}
-#atlas{min-height:440px;position:relative;overflow:hidden;isolation:isolate;background:#dbeef8;touch-action:none;cursor:grab;user-select:none;border-radius:12px}
+main:has(#life:not([hidden])){max-width:none;padding:0}
+#life{--ink:#142e31;--muted:#586e73;--gap:clamp(14px,2vw,34px);position:relative;color:var(--ink);background:#eff2f3;min-height:calc(100dvh - 70px);isolation:isolate}
+#life [hidden]{display:none!important}
+#life button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:inherit;border:0;padding:10px 14px;transition:background .18s,transform .18s;border-radius:12px}
+#life button:hover{background-color:#e4eeec}
+#life button:active{transform:scale(.97)}
+#life .dark,#life .blue,#life .pin.on{background:#123d3c;color:white}
+#life .dark:hover,#life .blue:hover{background:#20615b}
+#life button:disabled{background:#e7e9eb;color:#727f82;cursor:not-allowed}
+#life b{font-weight:600}
+#life h2{font-size:20px;color:inherit;letter-spacing:.02em}
+#life p,#life small{color:var(--muted);margin:0;font-size:13px}
+#life .line{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#life .line b{font-size:19px}
+#life .float{position:absolute;background:#fffffff7;box-shadow:0 5px 22px #15324219,0 1px 4px #1532420e;border-radius:17px;z-index:3}
+.lifeBar,.finder,.funds,.place{top:var(--gap)}
+.lifeBar{left:50%;transform:translateX(-50%);display:flex;padding:5px;white-space:nowrap}
+#life .funds{right:var(--gap);height:52px;padding:0 18px;gap:12px;background:white}
+#years{border-right:1px solid #d3deda;padding-right:13px}
+#life .wallet{right:var(--gap);top:calc(var(--gap) + 62px);width:min(350px,94%);padding:17px 20px;z-index:9;display:grid;gap:14px;max-height:70dvh;overflow:auto}
+#life .wallet b{font-size:16px}
+#lifeAge{appearance:auto;accent-color:#247e70;background:none;height:18px;margin:6px 0}
+#life .holdings button,#matches button{display:flex;width:100%;justify-content:space-between}
+#life .holdings button{font-size:13px;padding:6px}
+#atlas,.estateStage{height:calc(100dvh - 70px);min-height:580px;position:relative;overflow:hidden;isolation:isolate}
+#atlas{background:#cce4ee;touch-action:none;user-select:none;cursor:grab}
 #atlas:active{cursor:grabbing}
 #geo{pointer-events:none;position:absolute;inset:0}
-#atlas .pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap;z-index:2;border:0;padding:5px 9px;border-radius:20px;font-weight:bold;box-shadow:0 3px 12px #10243840;font-size:12px}
-.pin:after{content:'';position:absolute;top:99%;left:45%;border:5px solid transparent;border-top-color:white}
-#atlas .pin.on:after{border-top-color:#235ae7}
-.tools,.credit{position:absolute;right:10px;bottom:30px}
-.tools{display:grid;gap:4px}
-.tools button{padding:6px 10px}
-.credit{bottom:0;right:0;font-size:10px;background:#ffffffdb;padding:1px 4px}
-.credit a{color:#2756aa}
-.listing{display:grid;gap:16px;align-content:center}
-.listing button{padding:7px 12px}
-.vista,.room,.product>div:first-child{border-radius:12px;overflow:hidden}
-.room{max-width:900px;margin:18px auto}
-.catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}
-.product{border:1px solid #e1e8f3;border-radius:14px;padding:13px}
-.product .row{margin-top:12px}
-.overflowCars{display:grid;grid-template-columns:repeat(3,1fr);background:#a4afb6;border-radius:12px;margin:12px auto;max-width:900px}
-@media(max-width:920px){
-.housing{grid-template-columns:1fr}
-#atlas{min-height:340px}
-.catalog,.wallet{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.listing{grid-template-columns:1fr 1fr;gap:9px}
-.listing .row,.listing .choices,.listing small{grid-column:1/-1}
-.vista{grid-row:3/5}
+#geo span{position:absolute;transform:translate(-50%,-50%);letter-spacing:.32em;color:#708b8c;white-space:nowrap;font-size:13px}
+#life #atlas .pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap;z-index:2;padding:7px 14px;border-radius:22px;font-weight:bold;box-shadow:0 3px 10px #10243830;font-size:13px}
+#life .pin:not(.on){background:white}
+.pin:after{content:'';position:absolute;top:98%;left:45%;border:5px solid transparent;border-top-color:white}
+.pin.on:after{border-top-color:#123d3c}
+#life #atlas .pin:hover{transform:translate(-50%,-108%);z-index:4}
+.atlasTools{right:var(--gap);bottom:42px;display:grid;padding:4px}
+#life .atlasTools button{width:42px;height:42px;padding:0;font-size:21px}
+.credit{position:absolute;bottom:0;right:0;font-size:11px;background:#ffffffdb;padding:3px 8px}
+.finder,.place{left:var(--gap);padding:0 17px}
+.finder{width:clamp(225px,23vw,324px)}
+.finder label,.place{display:flex;align-items:center;gap:12px;min-height:52px}
+#lookup,.place select{font:inherit;color:inherit;border:0;background:none;outline:none;min-width:0}
+#lookup{width:90%}
+.finder:not(:focus-within) #matches{display:none}
+#matches{padding-bottom:9px}
+#matches.empty:before{content:"没有匹配的模拟房源"}
+.listing{left:var(--gap);bottom:var(--gap);width:clamp(248px,23vw,324px);padding:10px 17px 16px}
+#life .vista{background:center 38%/cover url(villa.webp);height:clamp(104px,16vh,175px);width:calc(100% + 14px);margin:0 -7px 12px;align-items:start;justify-content:start;padding:10px}
+.vista span{background:#142e31bf;color:white;font-size:12px;padding:3px 8px;border-radius:6px}
+#life .listing p{margin:3px 0 16px}
+#life .listing [data-step]{width:29px;height:29px;font-size:21px;border:1px solid #e0e7e7;border-radius:50%;margin-left:5px}
+.estateStage{display:grid;place-items:center;background:#3a382d}
+.estateStage:before{content:'';position:absolute;inset:-42px;background:center/cover url(villa.webp);filter:blur(24px) brightness(.55);z-index:-1}
+.mode-room .estateStage:before{background-image:url(lounge.webp)}
+.model{position:relative;width:min(100%,max(1031px,calc((100dvh - 70px)*1.78)));animation:enter .36s ease-out}
+.model img{display:block;width:100%}
+.court{position:absolute;inset:0;mix-blend-mode:multiply;pointer-events:none}
+#life .court button{position:absolute;bottom:9%;width:16.6%;padding:0;pointer-events:auto;filter:sepia(.12) brightness(1.05)}
+#life .court button:hover{background:none;transform:translateY(-3px)}
+.autoArt{display:block;width:100%;aspect-ratio:1.19;background:url(autos.webp) no-repeat;background-size:200% auto;background-position:calc(var(--column)*100%) calc(4% + var(--row)*46%);mix-blend-mode:multiply}
+#life .dock{display:flex;align-items:center;gap:9px;bottom:18px;left:50%;transform:translateX(-50%);padding:6px 6px 6px 14px;white-space:nowrap}
+#life .swatch{padding:0;width:22px;height:22px;border-radius:50%}
+.swatch.chosen{outline:2px solid #254348;outline-offset:2px}
+.showroom{max-width:1590px;margin:auto;padding:var(--gap);animation:enter .25s ease-out}
+#life .showroom>div:first-child{height:52px;flex-direction:column;align-items:start;justify-content:center;gap:0}
+.showroom .line span{font-size:13px;color:var(--muted)}
+.catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:24px}
+.catalog section{min-width:0;background:#fafbfb;border-radius:20px;padding:20px 24px;transition:background .2s}
+.catalog section:hover{background:white}
+#life .display{display:flex;width:100%;padding:0;background:none}
+.display .autoArt{width:min(82%,max(205px,34vh));transition:transform .35s}
+.display:hover .autoArt{transform:scale(1.055)}
+#life #inspect{width:min(470px,92%);color:inherit;padding:20px;animation:enter .2s ease-out}
+#inspect img{width:100%;border-radius:12px}
+#life #inspect p{margin:12px 0}
+#life .receipt{position:fixed;top:25%;left:50%;transform:translateX(-50%);padding:12px 18px;white-space:nowrap}
+#life .receipt button{color:#168172}
+@keyframes enter{from{opacity:.4;transform:translateY(5px)}}
+@media(max-width:1040px){
+#life .lifeBar button{padding:10px}
+#life .lifeBar svg{display:none}
+.catalog{grid-template-columns:1fr 1fr}
+.finder{width:195px}
+#life .funds{padding:0 10px;gap:6px}
+#life .place{max-width:182px}
+}
+@media(max-width:820px){
+#life{--gap:12px}
+#life .lifeBar{top:75px}
+#life .lifeBar svg{display:block}
+#life .lifeBar button{font-size:13px;padding:9px}
+#life .funds{height:48px;font-size:12px}
+#life .funds svg{display:none}
+#years{padding-right:6px}
+.finder,.place{max-width:41%;padding:0 10px}
+.finder label,.place{min-height:48px}
+#life .finder{z-index:5}
+#life .finder:focus-within{width:92%;max-width:92%}
+#life .listing{width:calc(100% - 24px);display:grid;grid-template-columns:33% 1fr;align-items:center;gap:4px 10px;padding:10px;bottom:22px}
+#life .vista{grid-row:1/4;width:100%;height:100%;margin:0}
+#life .listing p{margin:0;font-size:12px}
+#life h2,#life .line b{font-size:16px}
+#life .line button{padding:8px;font-size:12px}
+#life .atlasTools{bottom:170px}
+#life .atlasTools button{height:33px;width:33px}
+#life #atlas .pin{font-size:11px;padding:5px 8px}
+#atlas,.estateStage{height:calc(100dvh - 60px);min-height:610px}
+#life .showroom{padding-top:12px}
+.catalog{margin-top:76px;gap:10px}
+.catalog section{padding:14px}
+#life .dock{font-size:12px;gap:7px}
+#life .dock button:not(.swatch){padding:10px}
+.estateStage{overflow-x:auto;justify-items:start}
+.model{width:max(100vw, min(920px,110dvh))}
 }
 @media(max-width:600px){
 nav small,nav strong{display:none}
 nav{justify-content:space-between;gap:3px}
-#life button{padding:7px 9px;font-size:12px}
-#life .row,.choices{gap:5px}
-#life h2{font-size:15px}
+nav a{font-size:13px}
 .catalog{grid-template-columns:1fr}
-#atlas .pin{font-size:10px;padding:4px}
-#atlas{min-height:290px}
-.listing .choices button{padding:4px!important}
-#life article{padding:10px}
-.wallet b{overflow-wrap:anywhere}
+#life .lifeBar svg{display:none}
+#life .lifeBar button{white-space:nowrap}
+#life .place select{font-size:12px}
 }
-
-@media(max-width:600px){#atlas .tools{display:flex;top:8px;bottom:auto;left:8px;right:auto}}
+@media(prefers-reduced-motion:reduce){#life *{animation:none;transition:none}}

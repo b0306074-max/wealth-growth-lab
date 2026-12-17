@@ -74,3 +74,5 @@ timeline.js 提供轨道注册、区间验证、逐月映射与统计接口。�
 在 #life 选择年龄，按当前方案整岁实际净资产向下取整到元，减去所拥有商品的标价总和。余额由持有清单推导，负差额暂停购买，不向主账户借款。切换方案保留同一份本地清单。模拟房源全款持有，重置可清空。车辆每款限一辆、按原价出售，各住宅共用车队与沙发配色。价格、位置和车型均为示例，不含税费、折旧与维护费。
 
 life.js 管理目录、地图及独立账户 lab.leisure.v1，scene.js 绘制住宅和车辆。land.js 使用 [Natural Earth 110m land](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) 公有领域海岸轮廓。放大至第 5 级起按视口联网请求 [OpenStreetMap](https://www.openstreetmap.org/copyright) 地图瓦片，服务可见地图区域，不发送账户和推演参数。离线仍可浏览轮廓与模拟房源。
+
+休闲界面在地图上方提供房源搜索和个人资产入口。庭院与室内在窄屏可左右滑动。住宅、客厅与六款虚构车型使用本项目生成的 WebP 示意图。scene.js 按拥有清单合成庭院并按颜色蒙版替换沙发布料。构建时须将三张图片与 HTML 一并发布。世界概览使用 Natural Earth 1:110m Admin 0 Countries 简化轮廓。
