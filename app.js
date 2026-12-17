@@ -180,6 +180,16 @@ function route(){
   $('home').className=research||risk?'':'selected'
   cancelAnimationFrame(frame);frame=0;clearTimeout(tableTimer)
   window.scrollTo(0,0)
+  const leisure=location.hash==='#life'
+  $('life').hidden=!leisure
+  $('leisure').className=leisure?'selected':''
+  Life.close()
+  if(leisure){
+    $('lab').hidden=true
+    $('home').className=''
+    Life.open($('life'),simulate(state).rows)
+    return
+  }
   if(risk){riskPage();return}
   if(research){
     result=simulate(state)
